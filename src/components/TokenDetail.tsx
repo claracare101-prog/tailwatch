@@ -1,0 +1,319 @@
+import { useEffect, useState } from 'react'
+import { baseTokenAddress, dexName, fetchTokenInfo, type IncludedToken, type Pool, type TokenInfoAttrs } from '../lib/gecko'
+import { computeRisk } from '../lib/risk'
+import { fmtAge, fmtPct, fmtPrice, fmtUsd, shortAddr } from '../lib/format'
+import { RiskPanel } from './RiskPanel'
+import { PriceChart } from './PriceChart'
+import type { WatchedToken } from '../lib/store'
+
+interface Props {
+  pool: Pool
+  token: IncludedToken | null
+  watched: WatchedToken | null
+  onToggleWatch: (pool: Pool, token: IncludedToken | null, info: TokenInfoAttrs | null) => void
+  onSaveAlert: (tokenAddress: string, patch: Partial<WatchedToken>) => void
+  onClose: () => void
+}
+
+export function TokenDetail({ pool, token, watched, onToggleWatch, onSaveAlert, onClose }: Props) {
+  const [info, setInfo] = useState<TokenInfoAttrs | null>(null)
+  const [infoState, setInfoState] = useState<'loading' | 'ok' | 'error'>('loading')
+  const [infoError, setInfoError] = useState('')
+  const [priceAbove, setPriceAbove] = useState('')
+  const [priceBelow, setPriceBelow] = useState('')
+  const [volAbove, setVolAbove] = useState('')
+
+  const a = pool.attributes
+  const tokenAddr = baseTokenAddress(pool)
+  const name = token?.attributes.name ?? info?.name ?? a.name.split(' / ')[0]
+  const symbol = token?.attributes.symbol ?? info?.symbol ?? ''
+
+  useEffect(() => {
+    let cancelled = false
+    setInfoState('loading')
+    fetchTokenInfo(tokenAddr)
+      .then((d) => {
+        if (cancelled) return
+        setInfo(d)
+        setInfoState('ok')
+      })
+      .catch((e: unknown) => {
+        if (cancelled) return
+        setInfoState('error')
+        setInfoError(e instanceof Error ? e.message : 'Token info failed to load.')
+      })
+    return () => {
+      cancelled = true
+    }
+  }, [tokenAddr])
+
+  useEffect(() => {
+    if (watched) {
+      setPriceAbove(watched.alertPriceAbove != null ? String(watched.alertPriceAbove) : '')
+      setPriceBelow(watched.alertPriceBelow != null ? String(watched.alertPriceBelow) : '')
+      setVolAbove(watched.alertVolumeH24Above != null ? String(watched.alertVolumeH24Above) : '')
+    } else {
+      setPriceAbove('')
+      setPriceBelow('')
+      setVolAbove('')
+    }
+  }, [watched?.tokenAddress])
+
+  const risk = computeRisk(pool, info)
+  const price = Number(a.base_token_price_usd ?? NaN)
+  const tx24 = a.transactions.h24
+
+  const saveAlerts = () => {
+    const toNum = (s: string) => {
+      const n = Number(s)
+      return s.trim() !== '' && Number.isFinite(n) && n > 0 ? n : null
+    }
+    onSaveAlert(tokenAddr, {
+      alertPriceAbove: toNum(priceAbove),
+      alertPriceBelow: toNum(priceBelow),
+      alertVolumeH24Above: toNum(volAbove),
+    })
+  }
+
+  const stat = (label: string, value: string, sub?: string) => (
+    <div className="rounded-lg border border-line bg-panel2 px-3 py-2">
+      <div className="text-[11px] uppercase tracking-wider text-dim">{label}</div>
+      <div className="mt-0.5 font-mono text-sm font-semibold text-txt">{value}</div>
+      {sub && <div className="text-[11px] text-mut">{sub}</div>}
+    </div>
+  )
+
+  return (
+    <div className="space-y-4">
+      <div className="flex items-start justify-between gap-3">
+        <div className="flex items-center gap-3">
+          {token?.attributes.image_url || info?.image_url ? (
+            <img
+              src={token?.attributes.image_url ?? info?.image_url ?? ''}
+              alt=""
+              className="h-11 w-11 rounded-full border border-line bg-panel2 object-cover"
+              onError={(e) => {
+                ;(e.target as HTMLImageElement).style.display = 'none'
+              }}
+            />
+          ) : (
+            <div className="flex h-11 w-11 items-center justify-center rounded-full border border-line bg-panel2 font-mono text-lg font-bold text-lime">
+              {(symbol || name || '?').slice(0, 1).toUpperCase()}
+            </div>
+          )}
+          <div>
+            <h2 className="text-lg font-bold leading-tight text-txt">
+              {name} <span className="text-mut">· {symbol}</span>
+            </h2>
+            <p className="font-mono text-xs text-dim">
+              {shortAddr(tokenAddr)} · {dexName(pool)} · pool {fmtAge(a.pool_created_at)}
+            </p>
+          </div>
+        </div>
+        <button
+          onClick={onClose}
+          className="rounded-lg border border-line bg-panel2 px-2.5 py-1 text-sm text-mut hover:text-txt"
+          aria-label="Close detail"
+        >
+          ✕
+        </button>
+      </div>
+
+      <div className="grid grid-cols-2 gap-2 sm:grid-cols-3">
+        {stat('Price', fmtPrice(a.base_token_price_usd))}
+        {stat('Liquidity', fmtUsd(a.reserve_in_usd))}
+        {stat('Volume 24h', fmtUsd(a.volume_usd.h24), `${tx24.buys} buys · ${tx24.sells} sells`)}
+        {stat('FDV', fmtUsd(a.fdv_usd))}
+        {stat('Market cap', fmtUsd(a.market_cap_usd))}
+        {stat(
+          'Change 5m / 1h / 24h',
+          `${fmtPct(a.price_change_percentage.m5)} / ${fmtPct(a.price_change_percentage.h1)} / ${fmtPct(a.price_change_percentage.h24)}`,
+        )}
+      </div>
+
+      <PriceChart poolAddress={a.address} />
+
+      {infoState === 'loading' && (
+        <div className="rounded-xl border border-line bg-panel p-4 text-sm text-mut">
+          Loading token safety data from CoinGecko…
+        </div>
+      )}
+      {infoState === 'error' && (
+        <div className="rounded-xl border border-line bg-panel p-4 text-sm">
+          <p className="text-txt">Risk factors unavailable right now.</p>
+          <p className="mt-1 text-xs text-mut">
+            {infoError} The price, liquidity and volume above are still live. Risk is computed from
+            the pool data alone below — mint/freeze, honeypot and holder fields are unknown, not
+            assumed safe.
+          </p>
+        </div>
+      )}
+      <RiskPanel risk={risk} />
+
+      {info && (
+        <div className="rounded-xl border border-line bg-panel p-4">
+          <div className="text-xs uppercase tracking-wider text-dim">Token info</div>
+          <dl className="mt-2 space-y-1.5 text-sm">
+            <div className="flex justify-between gap-2">
+              <dt className="text-mut">Holders</dt>
+              <dd className="font-mono text-txt">
+                {info.holders.count != null ? info.holders.count.toLocaleString() : 'unknown'}
+              </dd>
+            </div>
+            {info.holders.distribution_percentage && (
+              <div className="flex justify-between gap-2">
+                <dt className="text-mut">Top 10 / 11–20 / 21–40 / rest</dt>
+                <dd className="font-mono text-txt">
+                  {info.holders.distribution_percentage.top_10 ?? '—'}% /{' '}
+                  {info.holders.distribution_percentage['11_20'] ?? '—'}% /{' '}
+                  {info.holders.distribution_percentage['21_40'] ?? '—'}% /{' '}
+                  {info.holders.distribution_percentage.rest ?? '—'}%
+                </dd>
+              </div>
+            )}
+            <div className="flex justify-between gap-2">
+              <dt className="text-mut">Dev wallet</dt>
+              <dd className="font-mono text-txt">
+                {info.developer_address ? shortAddr(info.developer_address) : 'unknown'}
+              </dd>
+            </div>
+            <div className="flex justify-between gap-2">
+              <dt className="text-mut">Launchpad graduation</dt>
+              <dd className="font-mono text-txt">
+                {info.launchpad_details
+                  ? info.launchpad_details.completed
+                    ? `Graduated${info.launchpad_details.completed_at ? ` ${new Date(info.launchpad_details.completed_at).toLocaleDateString()}` : ''}`
+                    : (info.launchpad_details.graduation_percentage ?? 0) >= 1
+                      ? 'Past 100% — migration pending'
+                      : `${((info.launchpad_details.graduation_percentage ?? 0) * 100).toFixed(1)}% to graduation`
+                  : '—'}
+              </dd>
+            </div>
+            {info.description && (
+              <div className="pt-1">
+                <dt className="text-mut">Description</dt>
+                <dd className="mt-0.5 text-txt">{info.description}</dd>
+              </div>
+            )}
+            {(info.twitter_handle || info.telegram_handle) && (
+              <div className="flex gap-4 pt-1 text-xs">
+                {info.twitter_handle && (
+                  <a
+                    className="text-lime hover:underline"
+                    href={`https://x.com/${info.twitter_handle}`}
+                    target="_blank"
+                    rel="noreferrer"
+                  >
+                    @{info.twitter_handle} on X
+                  </a>
+                )}
+                {info.telegram_handle && (
+                  <a
+                    className="text-lime hover:underline"
+                    href={`https://t.me/${info.telegram_handle}`}
+                    target="_blank"
+                    rel="noreferrer"
+                  >
+                    Telegram
+                  </a>
+                )}
+              </div>
+            )}
+          </dl>
+        </div>
+      )}
+
+      <div className="rounded-xl border border-line bg-panel p-4">
+        <div className="flex flex-wrap items-center justify-between gap-2">
+          <div className="text-xs uppercase tracking-wider text-dim">Watchlist &amp; alerts</div>
+          <button
+            onClick={() => onToggleWatch(pool, token, info)}
+            className={`rounded-lg px-3 py-1.5 text-sm font-semibold ${
+              watched ? 'bg-rose-500/15 text-rose-300 border border-rose-500/40' : 'bg-lime text-ink'
+            }`}
+          >
+            {watched ? '★ Watching — remove' : '☆ Add to watchlist'}
+          </button>
+        </div>
+        {watched ? (
+          <div className="mt-3 space-y-2">
+            <p className="text-xs text-mut">
+              Alerts poll every 30s while this tab is open. No push, no server — in-tab only.
+              {Number.isFinite(price) && ` Current price ${fmtPrice(price)}.`}
+            </p>
+            <div className="grid grid-cols-1 gap-2 sm:grid-cols-3">
+              <label className="block text-xs text-mut">
+                Alert if price rises above ($)
+                <input
+                  value={priceAbove}
+                  onChange={(e) => setPriceAbove(e.target.value)}
+                  inputMode="decimal"
+                  placeholder="e.g. 0.01"
+                  className="mt-1 w-full rounded-lg border border-line bg-panel2 px-2 py-1.5 font-mono text-sm text-txt outline-none focus:border-lime"
+                />
+              </label>
+              <label className="block text-xs text-mut">
+                Alert if price falls below ($)
+                <input
+                  value={priceBelow}
+                  onChange={(e) => setPriceBelow(e.target.value)}
+                  inputMode="decimal"
+                  placeholder="e.g. 0.0001"
+                  className="mt-1 w-full rounded-lg border border-line bg-panel2 px-2 py-1.5 font-mono text-sm text-txt outline-none focus:border-lime"
+                />
+              </label>
+              <label className="block text-xs text-mut">
+                Alert if 24h volume above ($)
+                <input
+                  value={volAbove}
+                  onChange={(e) => setVolAbove(e.target.value)}
+                  inputMode="decimal"
+                  placeholder="e.g. 100000"
+                  className="mt-1 w-full rounded-lg border border-line bg-panel2 px-2 py-1.5 font-mono text-sm text-txt outline-none focus:border-lime"
+                />
+              </label>
+            </div>
+            <button
+              onClick={saveAlerts}
+              className="rounded-lg border border-line bg-panel2 px-3 py-1.5 text-sm font-semibold text-txt hover:border-lime"
+            >
+              Save alert thresholds
+            </button>
+          </div>
+        ) : (
+          <p className="mt-2 text-xs text-mut">
+            Add to your watchlist to set price and volume alerts for this token.
+          </p>
+        )}
+      </div>
+
+      <div className="flex flex-wrap gap-2 text-sm">
+        <a
+          className="rounded-lg border border-line bg-panel2 px-3 py-1.5 font-semibold text-txt hover:border-lime"
+          href={`https://www.geckoterminal.com/solana/pools/${a.address}`}
+          target="_blank"
+          rel="noreferrer"
+        >
+          GeckoTerminal ↗
+        </a>
+        <a
+          className="rounded-lg border border-line bg-panel2 px-3 py-1.5 font-semibold text-txt hover:border-lime"
+          href={`https://solscan.io/token/${tokenAddr}`}
+          target="_blank"
+          rel="noreferrer"
+        >
+          Solscan ↗
+        </a>
+        <a
+          className="rounded-lg border border-line bg-panel2 px-3 py-1.5 font-semibold text-txt hover:border-lime"
+          href={`https://solscan.io/account/${tokenAddr}`}
+          target="_blank"
+          rel="noreferrer"
+        >
+          Mint account ↗
+        </a>
+      </div>
+      <p className="text-[11px] text-dim">Data by CoinGecko API · Prices and risk data refresh with the live feed.</p>
+    </div>
+  )
+}
