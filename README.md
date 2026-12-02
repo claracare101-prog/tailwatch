@@ -3,6 +3,8 @@
 **Solana Long Tail hackathon (Superteam × CoinGecko) · Analytics track.**
 Submit by 15 Dec 23:59 UTC (16 Dec 06:59 WIB).
 
+**Live:** https://claracare101-prog.github.io/tailwatch/
+
 A live feed of newly minted Solana tokens, each with a **transparent,
 factor-by-factor risk score** — mint/freeze authority, honeypot flag, LP lock,
 top-holder concentration, dev holding, liquidity, age, CoinGecko trust score.
