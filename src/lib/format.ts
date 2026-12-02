@@ -24,6 +24,16 @@ export function fmtPrice(v: string | number | null | undefined): string {
   return `$${n.toFixed(4)}`
 }
 
+// Decimals needed to show `sigFigs` significant figures for a price.
+// $3.26e-11 -> 14 decimals (0.00000000003260); $2.08e-7 -> 10;
+// $2.46 -> 3; $72 -> 2. Capped at 15: below ~1e-12 the 4th significant
+// figure is noise, and axis labels stay readable.
+export function chartPrecision(ref: number, sigFigs = 4): number {
+  if (!Number.isFinite(ref) || ref <= 0) return 8
+  const decimals = Math.ceil(-Math.log10(ref)) + (sigFigs - 1)
+  return Math.max(2, Math.min(15, decimals))
+}
+
 export function fmtPct(v: string | number | null | undefined): string {
   if (v === null || v === undefined || v === '') return '—'
   const n = typeof v === 'string' ? Number(v) : v

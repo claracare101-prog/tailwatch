@@ -1,6 +1,7 @@
 import { useEffect, useRef, useState } from 'react'
 import { CandlestickSeries, createChart, type IChartApi, type UTCTimestamp } from 'lightweight-charts'
 import { fetchOhlcv, type Timeframe } from '../lib/gecko'
+import { chartPrecision } from '../lib/format'
 
 type TfKey = '1m' | '5m' | '1h' | '1d'
 
@@ -55,18 +56,25 @@ export function PriceChart({ poolAddress }: { poolAddress: string }) {
           setStatus('empty')
           return
         }
+        const valid = rows.filter((r) => r[1] > 0 && r[4] > 0)
+        // Adaptive precision: the axis/tooltip must resolve the smallest
+        // price in the data to 4 significant figures. Fixed 8 decimals
+        // rounded sub-1e-8 tokens (common in this feed, e.g. $3.26e-11)
+        // to 0.00000000 and flattened their chart to zero.
+        const ref = Math.min(
+          ...valid.flatMap((r) => [r[1], r[2], r[3], r[4]]).filter((v) => v > 0),
+        )
+        const precision = chartPrecision(ref)
         const series = chartRef.current.addSeries(CandlestickSeries, {
           upColor: '#22c55e',
           downColor: '#f43f5e',
           borderVisible: false,
           wickUpColor: '#22c55e',
           wickDownColor: '#f43f5e',
-          // Micro-cap prices need 8 decimals or the axis rounds to 0.00.
-          priceFormat: { type: 'price', precision: 8, minMove: 0.00000001 },
+          priceFormat: { type: 'price', precision, minMove: 10 ** -precision },
         })
         series.setData(
-          rows
-            .filter((r) => r[1] > 0 && r[4] > 0)
+          valid
             .map((r) => ({
               time: r[0] as UTCTimestamp,
               open: r[1],
