@@ -19,19 +19,40 @@ let queue: Promise<unknown> = Promise.resolve()
 
 function gt<T>(path: string): Promise<T> {
   const run = queue.then(async () => {
-    const wait = 2000 - (Date.now() - lastCall)
-    if (wait > 0) await new Promise((r) => setTimeout(r, wait))
-    lastCall = Date.now()
-    const res = await fetch(`${BASE}${path}`, {
-      headers: { Accept: 'application/json' },
-    })
-    if (res.status === 429) {
-      // Back off hard on a rate limit and surface it; never hammer the API.
-      lastCall = Date.now() + 30_000
-      throw new Error('Rate limited by CoinGecko (429). Retrying shortly.')
+    // One retry on rate-limit / transient failure: the free tier 429s
+    // under load, and a 429 response carries no CORS headers, so the
+    // browser logs a console error for a call that would have succeeded
+    // a few seconds later. Retrying once inside the queue keeps the UI
+    // (and the console) quieter without ever hammering the API.
+    let lastErr: unknown = null
+    for (let attempt = 0; attempt < 2; attempt++) {
+      const wait = 2000 - (Date.now() - lastCall)
+      if (wait > 0) await new Promise((r) => setTimeout(r, wait))
+      lastCall = Date.now()
+      try {
+        const res = await fetch(`${BASE}${path}`, {
+          headers: { Accept: 'application/json' },
+        })
+        if (res.status === 429) {
+          // Back off hard on a rate limit; retry once, then surface it.
+          lastCall = Date.now() + 30_000
+          lastErr = new Error('Rate limited by CoinGecko (429). Retrying shortly.')
+          await new Promise((r) => setTimeout(r, 5000))
+          continue
+        }
+        if (!res.ok) throw new Error(`GeckoTerminal ${res.status} on ${path}`)
+        return (await res.json()) as T
+      } catch (e) {
+        lastErr = e
+        if (attempt === 0 && e instanceof TypeError) {
+          // Network-level failure (offline / reset) — one retry.
+          await new Promise((r) => setTimeout(r, 3000))
+          continue
+        }
+        throw e
+      }
     }
-    if (!res.ok) throw new Error(`GeckoTerminal ${res.status} on ${path}`)
-    return (await res.json()) as T
+    throw lastErr
   })
   // Keep the chain alive even if one call fails, so later calls still run.
   queue = run.catch(() => undefined)

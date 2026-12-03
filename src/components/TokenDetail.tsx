@@ -24,6 +24,7 @@ export function TokenDetail({ pool, token, watched, onToggleWatch, onSaveAlert, 
   const [priceAbove, setPriceAbove] = useState('')
   const [priceBelow, setPriceBelow] = useState('')
   const [volAbove, setVolAbove] = useState('')
+  const [copied, setCopied] = useState(false)
 
   const a = pool.attributes
   const tokenAddr = baseTokenAddress(pool)
@@ -389,6 +390,21 @@ export function TokenDetail({ pool, token, watched, onToggleWatch, onSaveAlert, 
       </div>
 
       <div className="flex flex-wrap gap-2 text-sm">
+        <button
+          onClick={() => {
+            const done = () => {
+              setCopied(true)
+              setTimeout(() => setCopied(false), 2000)
+            }
+            if (navigator.clipboard?.writeText) {
+              navigator.clipboard.writeText(tokenAddr).then(done, () => setCopied(false))
+            }
+          }}
+          className="rounded-lg border border-line bg-panel2 px-3 py-1.5 font-semibold text-txt hover:border-lime"
+          title={tokenAddr}
+        >
+          {copied ? '✓ Mint address copied' : '⧉ Copy mint address'}
+        </button>
         <a
           className="rounded-lg border border-line bg-panel2 px-3 py-1.5 font-semibold text-txt hover:border-lime"
           href={`https://www.geckoterminal.com/solana/pools/${a.address}`}
