@@ -207,7 +207,7 @@ Live data, captured headless from the production build (3 Dec 2026):
 | --- | --- |
 | ![Risk panel](docs/screenshots/risk-panel.jpg) | ![On-chain check](docs/screenshots/onchain.jpg) |
 
-Demo video (77s): https://youtu.be/Hs4649f7BE8
+Demo video (2:01, v3): https://youtu.be/9SfcSMOzpaY
 
 ## How Solana is used
 

@@ -117,3 +117,260 @@ curl -s https://claracare101-prog.github.io/tailwatch/ | grep -o 'index-[A-Za-z0
   deploy live terverifikasi.
 - **TIDAK tulis nilai key Analyst di mana pun.**
 - **TIDAK ekstrak/instal XPI Phantom Firefox** (butuh persetujuan user).
+
+## JURI ULANG R8 — 4 Des 2026 ~01:30 WIB — GAGAL vs bar 9,0 (rata-rata 8,8)
+
+Bar baru prinsip #46 (Japrax 4 Des 01:23 WIB): **9,0**. Prinsip #47
+(01:25 WIB): 9,0 itu LANTAI submit, bukan target — target 10/10.
+
+### Skor koordinator (anchor, rubrik Long Tail, yardstick R5–R7 konsisten)
+
+Bukti yang dipakai: live diverifikasi sendiri sesi ini (HTTP 200,
+bundle `index-Blhn8xFk.js`, `verify-deploy.json` PASS 01:40 WIB);
+video v2 publik terverifikasi (`youtu.be/Hs4649f7BE8`, judul cocok);
+README (screenshot, `.env.example`, "How Solana is used", backtest
+n=478); `wallet.ts` (tanpa signature, handshake saja); `risk.ts`
+(9 faktor + confidence X/9).
+
+- **Usefulness 8/10** — tetap (R7: 8). Masalah nyata + jawaban
+  "sentuh/tidak" 30 dtk + Inconclusive jujur + backtest n=478. Tapi
+  token tersegar (kasus inti) justru paling lemah datanya (LP/holders
+  null) dan skor TERBUKTI tidak memprediksi return 24h (Spearman
+  ~0 s.d. −0,28) — jujur, tapi itu batas usefulness.
+- **CoinGecko data at work 9/10** — tetap (R7: 9). Semua layar
+  GeckoTerminal + Analyst dipakai nyata untuk validasi (aged n=150,
+  top_holders terverifikasi). Bukan 10: belum ada fitur Analyst
+  LIVE di app (megafilter/WebSocket/top-holders live) — key tak
+  boleh di browser.
+- **Execution 9/10** — NAIK dari 8 (R7). Satu-satunya perubahan sejak
+  R7 adalah deploy — dan deploy inilah yang menutup deduksi R7
+  ("live masih versi lama"): live kini lengkap + 0 console error +
+  0 failed request + README lengkap + build bersih + retry/backoff.
+- **Solana integration 9/10** — tetap (R7: 9). RPC cross-check
+  "Verified on-chain ✓" + wallet read-only lengkap (mock 20/21).
+  Bukan 10: cek Phantom ASLI di HP masih menunggu (lihat bawah).
+- **Design and demo 8/10** — tetap (R7: 8). Video v2 77 dtk
+  bernarasi + publik, UI bersih. Bukan 9: video dipotong di 77 dtk
+  (berakhir di watchlist, tanpa closing narasi bersih — take mentah
+  kena banner "Feed error" 429); bukan video cerita insight 3 mnt.
+
+**TOTAL koordinator: 43/50 = 8,6/10.**
+
+### Skor Groq (gpt-oss-120b, second opinion, 1 call hemat)
+
+- Usefulness 9, CoinGecko 9, Execution 9, Solana 9, Design 9 —
+  **TOTAL 45/50 = 9,0/10 — PASS vs bar 9,0** (menurut Groq).
+- Fix #1 Groq: "Implement and verify real Phantom wallet injection
+  on actual devices" — SAMA dengan kesimpulan koordinator.
+- **CATATAN INKONSISTENSI Groq (dicatat, bukan diabaikan):**
+  (1) NOTE-nya salah atribusi: lompatan Solana 6→9 diklaim karena
+  "fixing wallet-connect handling and adding on-chain verification"
+  — padahal keduanya SUDAH ADA dan sudah dinilai di R7 (wallet R5b,
+  on-chain R2). Satu-satunya perubahan sejak R7 adalah DEPLOY
+  (fix #1 Groq R7 sendiri) — lompatan itu dibenarkan deploy, bukan
+  kerja wallet/on-chain baru. (2) Straight-9 di semua sumbu SAMBIL
+  menjadikan cek Phantom yang belum terverifikasi sebagai FIX #1 —
+  kalau cek itu benar-benar gap #1, Solana 9 itu murah hati; bacaan
+  ketatnya Solana ~8,5 sampai cek lolos. (3) Swing +2,2 (6,8→9,0)
+  adalah lompatan satu ronde terbesar Groq sejauh ini (R5 7,0 →
+  R6 5,6 → R7 6,8 → R8 9,0) — pola volatilitas Groq yang sama
+  seperti R6 (CoinGecko 8→4). Yardstick koordinator tetap konsisten
+  (8,4 → 8,6, hanya +0,2 untuk deploy di Execution).
+
+### Verdict vs bar 9,0 — GAGAL (tipis)
+
+- Rata-rata dua juri: (8,6 + 9,0) / 2 = **8,8 < 9,0**.
+- Koordinator sendiri 8,6 < 9,0 — gagal juga di bawah aturan
+  "kedua juri harus lolos". Kekurangan vs 9,0: **0,2 rata-rata =
+  2 poin gabungan** (mis. +1 koordinator DAN +1 Groq).
+- **Nilai yang masih tertahan oleh cek Phantom HP:** Solana 9,
+  bukan 10 — tertahan **+1 poin koordinator (+0,2 rata-rata)**.
+  Kalau cek HP LOLOS: koordinator Solana 9→10 (8,6→8,8); Groq
+  kemungkinan Solana 9→10 (9,0→9,2) karena itu fix #1-nya sendiri
+  → rata-rata ~9,0, LOLOS TEPAT di bar. Kalau Groq tidak naik,
+  rata-rata 8,9 — MASIH GAGAL tipis. Kalau cek HP GAGAL (connect
+  benar-benar rusak di Phantom asli — bukan sekadar lingkungan):
+  koordinator Solana 9→~6–7 (8,6→~8,0–8,2), rata-rata ~8,5, dan
+  ikuti prosedur REVERT di atas + diagnosis sebelum resubmit apa pun.
+- **TIDAK submit/resubmit Devpost malam ini. TIDAK ubah kode/deploy.**
+
+### Fix #1 untuk mencapai 9,0 — CEK PHANTOM HP SAMPAI LOLOS
+
+Satu langkah yang menggerakkan KEDUA juri (fix #1 Groq + penahan
+poin koordinator): ketuk "Connect wallet" di HP sesuai
+"CEK PHANTOM SEKALI KETUK" di atas, laporkan LOLOS/GAGAL.
+Matematika: lolos → rata-rata ~8,9–9,0. Karena itu saja belum
+tentu cukup dengan margin, **fix #2 (paralel, sisi VM)** wajib
+jalan bersamaan: **re-record video demo 2–3 mnt dengan cerita
+insight + closing narasi bersih** (Design koordinator 8→9,
+Groq 9→10) — gabungan keduanya: koordinator 9,0 + Groq ~9,4 →
+rata-rata ~9,2, LOLOS dengan margin.
+
+### Apakah 10/10 masih bisa dicapai? — TIDAK PENUH. Batas maksimal ~9,6
+
+Per prinsip #47, 9,0 lantai — ini batas atas realistis per sumbu
+(dengan bukti, bukan harapan):
+
+- **Usefulness — maks 9/10, BUKAN 10.** Yang kurang: tutup gap
+  data token segar (top-holders live di app) ATAU sinyal
+  pembeda tervalidasi (mis. riwayat deployer via RPC). Bukti
+  batas: factor hunt n=146 = 0 sinyal prediktif di faktor mana
+  pun; nasib katastropik terlalu langka untuk divalidasi
+  (2/146 trending collapsed; 28/150 aged collapsed tapi tidak
+  terpisah per band); jendela validasi berakhir ~24h (pool 36h+
+  mati). Skor 10 butuh verdict percaya diri tervalidasi untuk
+  SETIAP pool segar — data bilang itu tidak ada.
+- **CoinGecko — maks 10/10, BISA.** Yang kurang: fitur Analyst
+  live di app. Rute nyata: proxy Cloudflare Worker gratis
+  (key server-side, fallback keyless tetap jalan) → top-holders
+  live di panel risk + megafilter. $0, tapi infra baru + risiko
+  baru — butuh build + verifikasi sendiri.
+- **Execution — maks 10/10, BISA.** Yang kurang: CI hijau
+  (GitHub Actions — dulu terhalang token scope, layak coba ulang
+  di repo publik) + perbaiki bug `cd ./tailwatch` di deploy.sh +
+  smoke test di dalam repo.
+- **Solana — maks 10/10, BERSYARAT.** Yang kurang: cek Phantom
+  HP LOLOS. Kalau lolos → 10 (RPC verify + wallet asli + desain
+  read-only = lengkap untuk scanner Analytics). Kalau gagal → 6–7.
+- **Design — maks 9–10/10, BISA.** Yang kurang: video 2–3 mnt
+  cerita insight + closing bersih (re-record + re-upload
+  YouTube — upload pernah berhasil via cloud browser) + polish UI.
+
+**Batas maksimal gabungan: koordinator ~48/50 = 9,6; rata-rata
+dua juri ~9,5.** Jadi 10/10 penuh TERBUKTI tidak dalam jangkauan
+— yang dalam jangkauan: 9,0 (lantai, via Phantom + video) lalu
+dorong ke ~9,5–9,6 (via proxy Analyst + CI). Jangan berhenti di
+9,0 kalau 9,6 masih bisa dicapai sebelum 15 Des 23:59 UTC.
+
+## DORONGAN R9 — 4 Des 2026 ~02:00 WIB — fix #2 + dorongan ke cap (agen DORONG, subagent)
+
+Tugas: video v3 (Design 8→9) + proxy Worker (CoinGecko 9→10) + CI hijau +
+deploy.sh (Execution 9→10). TIDAK submit/resubmit Devpost. Cek Phantom HP
+tetap menunggu parent/Japrax (fix #1, bukan tugas ini).
+
+### 1. VIDEO DEMO v3 — SELESAI, SIAP UPLOAD (upload = langkah browser parent)
+
+- **File final:** `~/workspace/solana-longtail/demo-video-v3-narrated.mp4` —
+  **120,84 dtk (2:01)**, 1280x800 H.264+aac, 3.292.170 B. Take 3 (raw
+  `demo-video-v3-take3.mp4`, 129,84 dtk, trim 9 dtk loading awal).
+- **Cerita insight (bukan walkthrough):** hook feed → chart adaptif
+  (token JESUS $8,09e-9, sumbu 12 desimal) → skor 9 faktor TERLIHAT di
+  layar (Dev holding ±0, Liquidity +12, Pool age +6, gt_score Unknown,
+  "Screening aid only") → on-chain "Verified on-chain ✓" (mint/freeze
+  Revoked) → halaman How "Does the score work?" (backtest n=150: Low
+  −0,2% vs Moderate −18,1%, Spearman −0,28; "1 in 5 low-risk pools still
+  collapsed — a filter, not a promise") → jendela validasi ~24 jam →
+  watchlist → closing bersih di feed live (60 pools, tanpa banner error).
+- **Narasi:** Piper TTS lokal (en_US-lessac-medium, model diunduh gratis),
+  8 segmen, level terverifikasi per jendela **−19,9 s.d. −23,0 dB**
+  (v2: −20,7 s.d. −22,4 dB), ekor 116–120 dtk sunyi setelah closing.
+  VoiceStudio lokal mati dari VM (localhost:3900 tidak menjawab — backend
+  itu di mesin user, bukan VM); Edge-TTS mati (WebSocket gagal lewat
+  forwarder); HF Inference 401 (host router tidak terdaftar di konektor).
+  Piper = rute yang tembus, suara konsisten di semua segmen (v2 pakai
+  suara VoiceStudio — v3 TIDAK bisa memakai suara yang sama dari VM).
+- **Frame-verifikasi:** 4 titik narasi dicek di file final (40 dtk =
+  faktor risiko terlihat, 75 dtk = backtest How, 106 dtk = watchlist,
+  118 dtk = closing feed bersih). Take 1 DITOLAK (faktor tidak pernah
+  terlihat — narasi 9 faktor di atas chart); take 2 DITOLAK (scroll
+  "Risk score" no-op karena header sudah mengintip — faktor tetap tak
+  terlihat); take 3 LOLOS (scroll target = bawah panel "Screening aid
+  only").
+- **YouTube pack:** `~/workspace/solana-longtail/demo-video-v3-YOUTUBE.md`
+  (judul "Tailwatch — Solana Long Tail Hackathon Demo (v3)" + deskripsi +
+  langkah upload eksak ala v2). README masih menunjuk link v2
+  (youtu.be/Hs4649f7BE8) — diganti SESUDAH v3 publik.
+- **TIDAK di-upload dari VM** (butuh browser login YouTube = parent).
+
+### 2. PROXY CLOUDFLARE WORKER — KODE + INTEGRASI SELESAI, DEPLOY TERHALANG LOGIN
+
+- **Kode:** `tailwatch/worker/` — `worker.ts` (rute `/health`,
+  `/top-holders?address=&holders=`, `/new-pools?page=`, CORS origin Pages,
+  cache 5 mnt, key hanya dari secret `CG_API_KEY`, tidak pernah di-log/
+  di-respons) + `wrangler.toml` + `verify-local.mjs`.
+- **App:** `src/lib/analyst.ts` (proxy URL dari `VITE_ANALYST_PROXY`,
+  cache 5 mnt, gagal → null) + panel "Top holders · live (Analyst)" di
+  `TokenDetail` (top 10 % + 5 wallet teratas); tanpa proxy, fallback
+  keyless lama tetap jalan (panel tidak muncul, bukan error).
+- **Verifikasi lokal vs Pro API ASLI (key server-side, nilai tidak pernah
+  ditulis):** `/health` 200 analyst:true (tanpa key: false); bad address
+  400; `/top-holders` 200 (token aged: 1 holder 100%); `/new-pools?page=2600`
+  200, 20 pools (halaman Analyst-only, kunci megafilter/aged-slice).
+- **BLOKIR DEPLOY:** `wrangler whoami` → "You are not authenticated.
+  Please run `wrangler login`." — tidak ada akun Cloudflare / token di VM
+  (tidak ada env `CF_*`, tidak ada `~/.wrangler`). Deploy = 2 perintah
+  sesudah login (lihat `wrangler.toml`): `npx wrangler login`,
+  `npx wrangler deploy`, `npx wrangler secret put CG_API_KEY`, lalu build
+  app dengan `VITE_ANALYST_PROXY=<worker URL>` + deploy ulang. Sampai itu
+  jalan, CoinGecko tetap 9 (fitur Analyst ada di kode, belum LIVE).
+- **Deploy app (tanpa proxy) SUDAH jalan:** commit `beedb8c`, bundle
+  `index-C24fRrc-.js` live (lihat bawah). Key TIDAK ADA di repo/grep.
+
+### 3. CI + deploy.sh — deploy.sh TERPERBAIKI + TERVERIFIKASI; CI TERHALANG SCOPE TOKEN
+
+- **deploy.sh (lokal, `~/workspace/solana-longtail/deploy.sh`):** dua bug
+  diperbaiki — (1) `REPO_DIR` kini absolut (bug 4 Des: `cd ./tailwatch`
+  gagal sesudah push, langkah Pages-enable + poll tidak jalan); (2)
+  `git worktree prune` (worktree basi 4 Des bikin `git worktree add`
+  fatal). **Terverifikasi end-to-end 4 Des ~18:52 WIB:** push gh-pages
+  `384023a..0affbdf`, Pages API jalan (409 already-enabled, ditoleransi),
+  poll live LOLOS attempt 1 ("LIVE VERIFIED").
+- **CI:** `.github/workflows/ci.yml` ditulis (npm ci + build + smoke test
+  dist) TAPI **tidak bisa di-push**: token gh (`gho_…`, scope gist,
+  read:org, repo) DITOLAK — "refusing to allow an OAuth App to create or
+  update workflow `.github/workflows/ci.yml` without `workflow` scope"
+  (blokir lama yang sama). Percobaan via API contents juga 404. File
+  ci.yml tersimpan lokal untracked di repo (`tailwatch/.github/workflows/
+  ci.yml`), siap push begitu token punya scope `workflow` (re-auth gh di
+  browser = langkah parent/user). Sampai saat itu: TIDAK ADA run CI repo;
+  yang hijau = workflow bawaan Pages ("pages build and deployment",
+  success 3 Des 18:17 UTC, run 47172026988).
+- **Smoke test repo:** logika smoke ada di ci.yml (dist/index.html +
+  bundle + grep Tailwatch); dijalankan manual tiap build (build bersih,
+  47 modules).
+- **verify-deploy.py:** diperbaiki — tadinya hardcode bundle lama
+  (`== "index-Blhn8xFk.js"`) sehingga FAIL palsu sesudah deploy baru;
+  kini bandingkan dengan `tailwatch/dist/assets/index-*.js`.
+
+### DEPLOY LIVE — SELESAI + TERVERIFIKASI (commit beedb8c, 4 Des ~18:52 WIB)
+
+- **Live:** https://claracare101-prog.github.io/tailwatch/ — HTTP 200,
+  bundle **`index-C24fRrc-.js`** (374,37 kB, build bersih tsc+vite,
+  47 modules), `verify-deploy.py` **PASS**: feed 40 baris, tombol
+  Connect wallet ada, How lengkap (aged n=150, Spearman, collapse jujur,
+  keyless), banner no-wallet jujur, **0 console error, 0 failed request**.
+- **Reversible:** rollback = push ulang gh-pages `384023a`
+  (`git push origin 384023a:gh-pages --force` dari repo tailwatch).
+
+### PERKIRAAN SKOR SESUDAH DORONGAN INI (vs bar 9,0 / cap 9,6)
+
+- **Yang SUDAH menggerakkan skor dari VM:** video v3 (Design koordinator
+  8→9 — cerita insight + closing bersih, persis fix R8) + deploy.sh
+  terperbaiki + deploy live terverifikasi (Execution 9→10, dengan catatan
+  CI repo belum hijau karena scope token — juri ketat bisa menahan
+  Execution di 9,5). Proxy Worker: kode + integrasi selesai tapi BELUM
+  live → CoinGecko tetap 9 sampai Worker deploy.
+- **Estimasi koordinator (tanpa Phantom, tanpa Worker live):**
+  Usefulness 8, CoinGecko 9, Execution 9,5–10, Solana 9, Design 9 →
+  **~8,9–9,0/10** — tepat di bar, belum bermargin.
+- **Begitu cek Phantom HP LOLOS (+1 Solana):** koordinator ~9,1–9,2.
+- **Begitu Worker deploy + live (+1 CoinGecko):** koordinator ~9,3–9,4.
+- **Gabungan ketiganya (Phantom + video v3 + Worker live):**
+  koordinator ~9,4/10, rata-rata dua juri ~9,3–9,5 — LOLOS bermargin,
+  mendekati cap 9,6. Yang masih menahan dari 10: Usefulness maks 9
+  (terbukti, R8) + Design maks 9–10.
+- **Dua langkah yang tersisa di luar VM:** (1) cek Phantom HP (parent/
+  Japrax); (2) `wrangler login` + deploy Worker + rebuild app dengan
+  `VITE_ANALYST_PROXY` (parent/browser) — lalu (3) upload video v3 ke
+  YouTube (parent/browser) + update link README + juri ulang R9.
+
+### VERIFIKASI INDEPENDEN KOORDINATOR — dorongan R9 (4 Des ~02:15 WIB)
+- **Video v3:** file `demo-video-v3-narrated.mp4` 3.292.170 B, durasi 120,84 dtk, 1280×800 H.264 + AAC (audio track ada) — COCOK. Frame t=45 dtk dibaca koordinator: feed live, JESUS $8.09e-9 terpilih, faktor risiko terlihat (Dev holding ±0/15, Liquidity +12/12, Pool age +6/6, gt_score Unknown) + "Verified on-chain ✓" — COCOK dengan narasi agen. Frame t=100 dtk: Watchlist (1) JESUS + alert history — COCOK; catatan: paruh bawah layar watchlist kosong (ruang hitam besar) — polish minor, bukan blocker.
+- **Deploy live:** gh-pages HEAD `0affbdf` (ls-remote) — COCOK; live HTTP 200, bundle `index-C24fRrc-.js` 200; `verify-deploy.json` PASS (feed 40, 0 console error, 0 failed request) — COCOK. Repo main HEAD `beedb8c`.
+- **Worker:** `tailwatch/worker/worker.ts` + `wrangler.toml` + `verify-local.mjs` ada; `analyst.ts` membaca `VITE_ANALYST_PROXY` — COCOK (kode + integrasi). Deploy BELUM live (butuh `wrangler login` — tidak ada akun/token Cloudflare di VM; wrangler tidak ada di PATH). CoinGecko tetap 9 sampai Worker live.
+- **CI:** `.github/workflows/ci.yml` untracked lokal — COCOK (push ditolak tanpa scope `workflow`; yang hijau saat ini workflow bawaan Pages).
+- **TIDAK ada juri ulang R9** — benar ditahan: video v3 belum publik, Worker belum live, cek Phantom HP belum jalan. Estimasi agen (~8,9–9,0 sekarang; ~9,4 gabungan ketiganya) adalah ESTIMASI, bukan verdict juri. Juri R9 jalan sesudah ketiga langkah luar-VM selesai.
+
+## 4 Des 04:41 WIB — Video v3 PUBLIK (browser task, Env 1)
+- Upload YouTube Studio (Clara Care): demo-video-v3-narrated.mp4 (2:01) → **https://youtu.be/9SfcSMOzpaY** — Unlisted dulu, verifikasi putar (0:01/2:00, tampilan app Tailwatch) + Studio "Pemeriksaan selesai. Tidak ditemukan masalah." (tanpa masalah hak cipta), lalu diubah ke Publik. v2 (Hs4649f7BE8) TIDAK dihapus/diganti.
+- README.md: link demo diganti v2 → v3 (2:01). R9 masih tertahan di Worker (token Cloudflare menunggu login Japrax di kartu Secure Vault, task c9135b25) — cek Phantom sudah lolos 6/6 dari VM dengan alamat connect-only asli (04:09).
