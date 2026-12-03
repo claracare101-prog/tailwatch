@@ -64,6 +64,41 @@ raw data: [`docs/backtest/`](docs/backtest/) (`backtest.py` +
    fetcher in the script is the fix for a urllib `IncompleteRead`
    failure found while running it.)
 
+**Update — trending extension, same day (n = 146).** The aged slice
+(24–72h pools) turned out to be unreachable on the free plan:
+`new_pools` pagination caps at page 10 (401, "exceeds the allowed max
+number for page (10). Upgrade to Analyst plan"), so the largest sample
+the free plan allows is the trending list. We scored all of
+`trending_pools` pages 1–10 (n = 146, every pool with an h24 fate,
+same verbatim scoring as the v2 script — a draft with simplified
+weights was caught and fixed before any number was published):
+
+| Static band | n | Median h24 | Collapsed (≤ −90%) |
+| --- | --- | --- | --- |
+| Low | 126 | −11.2% | 2 |
+| Moderate | 15 | −12.7% | 0 |
+| High | 5 | −7.5% | 0 |
+
+Spearman(static score, h24) = **0.00**, Spearman(full score, h24) =
+**−0.07** (n = 146). Mint authority active in 18/146, freeze active
+in 7/146, honeypot in 0/146. The 5 High scorers are old, established
+tokens (SPCXx, JLP, EURC, HONEY, GEOD — 72–1,078 days old, mint and
+freeze active *by design*).
+
+**What this means, honestly.** The score does **not** predict 24h
+returns — and it is not designed to: h24 is dominated by market
+direction, while the score screens for rug *mechanics* (can the dev
+mint, freeze, honeypot, dump). The right fate for it is a catastrophic
+event (collapse, honeypot, freeze) — and those are too rare among
+trending survivors to validate (2/146 collapsed, both Low). Two
+conclusions stand: (1) the bands separate structurally on the factors
+(the High band exists and is populated, by legitimate old tokens);
+(2) **High ≠ rug** — it means the issuer retains control, which is
+expected for a stablecoin and a red flag for a 2-minute-old pump
+token. That is why the score is always shown with its factors, and
+why a fresh token reads Inconclusive instead of a number. Total
+pools scored across both runs: **206**.
+
 ## Screenshots
 
 Live data, captured headless from the production build (3 Dec 2026):

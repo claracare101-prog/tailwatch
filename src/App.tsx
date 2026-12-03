@@ -767,10 +767,16 @@ function HowItWorks() {
           number. Second, same-day validation is impossible for fresh pools
           (0 of 40 had a price fate yet — 1–2 candles), and the trending
           slice held only survivors (median 24h change +7.3%, 0 of 20
-          collapsed). Third, there were zero Moderate/High scorers in
-          either slice, so the High band is unvalidated by this test — we do
-          not claim otherwise. Re-running the script re-scores the same 40
-          pools; in 7 days their fate data will exist.
+          collapsed). Third, an extension the same day scored all of
+          trending pages 1–10 (n = 146): the High band exists — 5 High
+          scorers, all old established tokens whose mint and freeze are
+          active by design (a stablecoin is supposed to keep control) —
+          and the score does not predict 24h returns (Spearman 0.00,
+          n = 146). High means the issuer retains control, not that a
+          token is a rug; catastrophic outcomes are too rare among
+          trending survivors to validate (2 of 146 collapsed). Re-running
+          the scripts re-scores the same pools; in 7 days the fresh
+          pools&apos; fate data will exist.
         </p>
       </section>
 
