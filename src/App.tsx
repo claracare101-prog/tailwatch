@@ -505,7 +505,13 @@ export default function App() {
               </p>
             </section>
 
-            <section className="lg:sticky lg:top-[118px] lg:self-start">
+            {/* Detail column: sticky AND internally scrollable. It used to be
+                sticky-only, which pinned a ~1500px panel in a ~680px viewport
+                slot — the on-chain check, factor list and copy button below
+                the fold were unreachable on desktop (caught by the demo
+                re-record, 3 Dec). max-h + overflow-y-auto keeps it pinned
+                while letting the user scroll the whole panel. */}
+            <section className="lg:sticky lg:top-[118px] lg:max-h-[calc(100vh-140px)] lg:self-start lg:overflow-y-auto lg:pr-1">
               {selectedPool ? (
                 <TokenDetail
                   pool={selectedPool}
