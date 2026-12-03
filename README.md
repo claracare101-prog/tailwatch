@@ -8,8 +8,10 @@ Submit by 15 Dec 23:59 UTC (16 Dec 06:59 WIB).
 A live feed of new Solana pools, each with a **transparent,
 factor-by-factor risk score** — mint/freeze authority, honeypot flag, LP lock,
 top-holder concentration, dev holding, liquidity, age, CoinGecko trust score.
-Watchlist + in-tab price/volume alerts. Read-only: no wallet, no signup, no
-backend, no funds move through this app.
+Watchlist + in-tab price/volume alerts. Wallet connect is optional and
+read-only: it scopes the watchlist to the connected wallet, never asks for a
+signature, never sends a transaction. No signup, no backend, no funds move
+through this app.
 
 ## Does the score work? — mini backtest (3 Dec 2026)
 
@@ -144,11 +146,13 @@ on-chain data, and it reads that data two independent ways:
    disagree, and "RPC unavailable — GeckoTerminal data only" when no RPC
    can be reached. Read-only: no wallet, no signing, no funds, no program
    of ours on-chain — the check is the product's second, independent
-   source of truth for the two authorities that matter most in a rug.
+   source of truth for the two authorities that matter most in a rug. A
+   wallet can also be connected (header, Phantom) — read-only: it only
+   scopes the watchlist/alerts to that wallet, in this browser. No signing,
+   no transaction, no funds.
 
-What Solana is NOT used for (honest scope): there is no wallet connect, no
-transaction, and no on-chain program — Tailwatch is a read-only scanner,
-not a trading terminal.
+What Solana is NOT used for (honest scope): there is no transaction and no
+on-chain program — Tailwatch is a read-only scanner, not a trading terminal.
 
 ## Why this, not another price dashboard
 
@@ -232,7 +236,9 @@ npm run preview  # serve the production build locally
 ## Stack
 
 Vite + React 18 + TypeScript + Tailwind 3 + lightweight-charts v5. Static
-build, no backend, no wallet, no signup.
+build, no backend, no signup. Wallet connect is optional, read-only, and
+uses the injected provider directly (window.solana) — no wallet-adapter
+dependency, no signing, no transactions.
 
 ## Verification (3 Dec 2026)
 

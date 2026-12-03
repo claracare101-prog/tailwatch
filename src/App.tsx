@@ -8,7 +8,8 @@ import {
   type Pool,
 } from './lib/gecko'
 import { fmtAge, fmtPct, fmtPrice, fmtUsd, shortAddr } from './lib/format'
-import { loadAlerts, loadWatchlist, saveAlerts, saveWatchlist, type AlertEvent, type WatchedToken } from './lib/store'
+import { loadAlerts, loadLastWallet, loadWatchlist, saveAlerts, saveLastWallet, saveWatchlist, type AlertEvent, type WatchedToken } from './lib/store'
+import { connectWallet, detectWallet, disconnectWallet, getProvider } from './lib/wallet'
 import { TokenDetail } from './components/TokenDetail'
 import { RiskBadge } from './components/RiskPanel'
 
@@ -55,6 +56,9 @@ export default function App() {
   const [sort, setSort] = useState<SortKey>('newest')
   const [watchlist, setWatchlist] = useState<WatchedToken[]>(() => loadWatchlist())
   const [alerts, setAlerts] = useState<AlertEvent[]>(() => loadAlerts())
+  const [wallet, setWallet] = useState<string | null>(null)
+  const [walletMsg, setWalletMsg] = useState<string | null>(null)
+  const [walletNote, setWalletNote] = useState<string | null>(null)
   const [toasts, setToasts] = useState<AlertEvent[]>([])
   const [livePrices, setLivePrices] = useState<Map<string, { price: number | null; vol24: number | null }>>(new Map())
   const [notifState, setNotifState] = useState<string>(typeof Notification !== 'undefined' ? Notification.permission : 'unsupported')
@@ -94,9 +98,101 @@ export default function App() {
     return () => clearInterval(id)
   }, [refreshFeed])
 
-  // ---- Watchlist persistence ----------------------------------------------
-  useEffect(() => saveWatchlist(watchlist), [watchlist])
-  useEffect(() => saveAlerts(alerts), [alerts])
+  // ---- Wallet connect (READ-ONLY) -----------------------------------------
+  // Connect handshake only: no signature is ever requested, no transaction
+  // is ever sent, no funds move. The address is used ONLY as the localStorage
+  // key for this wallet's watchlist/alerts — it is never logged, never sent
+  // anywhere, and shown in the UI only truncated (first 4 … last 4).
+  // Guest data is never deleted: first connect copies the guest watchlist
+  // into the wallet's list (guest list kept); disconnect switches back.
+  const adoptWallet = useCallback((addr: string, announceMigration: boolean) => {
+    const guest = loadWatchlist(null)
+    const mine = loadWatchlist(addr)
+    let list = mine
+    if (mine.length === 0 && guest.length > 0) {
+      saveWatchlist(guest, addr)
+      list = guest
+      if (announceMigration) {
+        setWalletNote(
+          `Guest watchlist (${guest.length} token${guest.length === 1 ? '' : 's'}) copied to this wallet — your guest list is kept.`,
+        )
+      }
+    }
+    setWallet(addr)
+    setWatchlist(list)
+    setAlerts(loadAlerts(addr))
+    saveLastWallet(addr)
+    setWalletMsg(null)
+  }, [])
+
+  const dropWallet = useCallback(() => {
+    saveLastWallet(null)
+    setWallet(null)
+    setWatchlist(loadWatchlist(null))
+    setAlerts(loadAlerts(null))
+    setWalletNote(null)
+  }, [])
+
+  const handleConnect = useCallback(async () => {
+    setWalletMsg(null)
+    setWalletNote(null)
+    if (!detectWallet()) {
+      setWalletMsg(
+        'No wallet detected — install Phantom to connect. Your guest watchlist still works without a wallet.',
+      )
+      return
+    }
+    try {
+      const addr = await connectWallet()
+      adoptWallet(addr, true)
+    } catch (e: unknown) {
+      // User rejected the prompt in their wallet, or the wallet errored.
+      // Show the honest reason; nothing is faked as connected.
+      setWalletMsg(e instanceof Error ? e.message : 'Wallet connection failed.')
+    }
+  }, [adoptWallet])
+
+  const handleDisconnect = useCallback(async () => {
+    await disconnectWallet()
+    dropWallet()
+  }, [dropWallet])
+
+  // Silent reconnect on load, only if this site was approved before
+  // (onlyIfTrusted never pops a prompt). If it fails, stay a guest.
+  useEffect(() => {
+    const last = loadLastWallet()
+    if (!last || !detectWallet()) return
+    let cancelled = false
+    connectWallet({ onlyIfTrusted: true })
+      .then((addr) => {
+        if (!cancelled) adoptWallet(addr, false)
+      })
+      .catch(() => {
+        saveLastWallet(null)
+      })
+    return () => {
+      cancelled = true
+    }
+  }, [adoptWallet])
+
+  // Follow wallet-side account switches (incl. connecting from the wallet
+  // extension itself). A null account means the user disconnected there.
+  useEffect(() => {
+    const p = getProvider()
+    if (!p) return
+    const onChange = (pk: { toString(): string } | null) => {
+      if (!pk) dropWallet()
+      else adoptWallet(pk.toString(), false)
+    }
+    p.on('accountChanged', onChange)
+    return () => {
+      p.off?.('accountChanged', onChange)
+    }
+  }, [adoptWallet, dropWallet])
+
+  // ---- Watchlist persistence (keyed by connected wallet, else guest) -------
+  useEffect(() => saveWatchlist(watchlist, wallet), [watchlist, wallet])
+  useEffect(() => saveAlerts(alerts, wallet), [alerts, wallet])
 
   // ---- Alert poll: one batched multi-token call every 30s ------------------
   useEffect(() => {
@@ -283,6 +379,31 @@ export default function App() {
             <span className="hidden rounded-full border border-line bg-panel px-2.5 py-1 text-mut md:inline">
               Updated {lastUpdated ? new Date(lastUpdated).toLocaleTimeString() : '—'} · every 30s
             </span>
+            {wallet ? (
+              <span className="flex items-center gap-1.5">
+                <span
+                  className="rounded-full border border-lime/60 bg-lime/10 px-2.5 py-1 font-mono font-semibold text-lime"
+                  title="Connected wallet — read-only. No signing, no transactions, no funds move."
+                >
+                  {shortAddr(wallet)}
+                </span>
+                <button
+                  onClick={handleDisconnect}
+                  className="rounded-full border border-line bg-panel px-2.5 py-1 font-semibold text-mut hover:text-txt"
+                  title="Disconnect wallet — switches back to the guest watchlist"
+                >
+                  Disconnect
+                </button>
+              </span>
+            ) : (
+              <button
+                onClick={handleConnect}
+                className="rounded-full border border-lime/60 bg-lime/10 px-2.5 py-1 font-semibold text-lime hover:bg-lime/20"
+                title="Connect a wallet (read-only) — scopes your watchlist to that wallet. No signing, no transactions."
+              >
+                Connect wallet
+              </button>
+            )}
           </div>
         </div>
         <nav className="mx-auto flex max-w-7xl gap-1 px-4 pb-2">
@@ -306,6 +427,35 @@ export default function App() {
           <span className="ml-auto self-center text-[11px] text-dim">Data by CoinGecko API</span>
         </nav>
       </header>
+
+      {walletMsg && (
+        <div className="mx-auto max-w-7xl px-4 pt-3">
+          <div className="flex items-center justify-between gap-3 rounded-xl border border-amber-500/50 bg-amber-500/10 px-4 py-2.5 text-sm">
+            <span>{walletMsg}</span>
+            <button
+              className="shrink-0 text-mut hover:text-txt"
+              onClick={() => setWalletMsg(null)}
+              aria-label="Dismiss wallet message"
+            >
+              ✕
+            </button>
+          </div>
+        </div>
+      )}
+      {walletNote && (
+        <div className="mx-auto max-w-7xl px-4 pt-3">
+          <div className="flex items-center justify-between gap-3 rounded-xl border border-emerald-500/50 bg-emerald-500/10 px-4 py-2.5 text-sm">
+            <span>{walletNote}</span>
+            <button
+              className="shrink-0 text-mut hover:text-txt"
+              onClick={() => setWalletNote(null)}
+              aria-label="Dismiss wallet note"
+            >
+              ✕
+            </button>
+          </div>
+        </div>
+      )}
 
       {toasts.length > 0 && (
         <div className="mx-auto max-w-7xl px-4 pt-3">
@@ -335,6 +485,7 @@ export default function App() {
           <WatchlistTab
             watchlist={watchlist}
             alerts={alerts}
+            wallet={wallet}
             livePrices={livePrices}
             pools={pools}
             notifState={notifState}
@@ -544,7 +695,7 @@ export default function App() {
             (Superteam × CoinGecko), Analytics track.
           </span>
           <span>Data by CoinGecko API · GeckoTerminal onchain data, keyless.</span>
-          <span>No wallet · No signup · Read-only · No funds move through this app.</span>
+          <span>Wallet connect is optional and read-only — no signing, no transactions, no funds move through this app.</span>
           <span className="ml-auto">Risk scores are a screening aid, not investment advice.</span>
         </div>
       </footer>
@@ -558,6 +709,7 @@ export default function App() {
 function WatchlistTab({
   watchlist,
   alerts,
+  wallet,
   livePrices,
   pools,
   notifState,
@@ -567,6 +719,7 @@ function WatchlistTab({
 }: {
   watchlist: WatchedToken[]
   alerts: AlertEvent[]
+  wallet: string | null
   livePrices: Map<string, { price: number | null; vol24: number | null }>
   pools: Pool[]
   notifState: string
@@ -590,9 +743,23 @@ function WatchlistTab({
           {notifState === 'granted' && <span className="text-xs text-emerald-300">Notifications on</span>}
         </div>
         <p className="mt-1 text-xs text-mut">
-          Stored only in this browser (localStorage). Alerts poll every 30s while this tab is
-          open — in-tab banners, plus a browser notification if you enabled it. There is no
-          push and no server.
+          {wallet ? (
+            <>
+              Stored only in this browser (localStorage), scoped to your connected wallet{' '}
+              <span className="font-mono text-txt">{shortAddr(wallet)}</span>. Disconnect to
+              switch back to the guest watchlist — nothing is deleted. Alerts poll every 30s
+              while this tab is open — in-tab banners, plus a browser notification if you
+              enabled it. There is no push and no server.
+            </>
+          ) : (
+            <>
+              Stored only in this browser (localStorage) as a guest list. Connect a wallet in
+              the header to keep a separate watchlist per wallet — your guest list is kept and
+              copied to the wallet on first connect. Alerts poll every 30s while this tab is
+              open — in-tab banners, plus a browser notification if you enabled it. There is no
+              push and no server.
+            </>
+          )}
         </p>
         {watchlist.length === 0 && (
           <p className="mt-4 rounded-lg border border-dashed border-line2 p-4 text-center text-sm text-mut">
@@ -781,13 +948,29 @@ function HowItWorks() {
       </section>
 
       <section className="rounded-xl border border-line bg-panel p-5">
+        <h3 className="font-bold text-txt">Wallet connect — read-only</h3>
+        <p className="mt-2 text-sm leading-relaxed text-mut">
+          The “Connect wallet” button in the header connects a Phantom (or
+          compatible) wallet for one purpose only: scoping your watchlist and
+          alerts to that wallet, so each wallet you use keeps its own list in
+          this browser. Connecting is a handshake — no signature is ever
+          requested, no transaction is ever sent, and no funds can move
+          through this app. Your guest watchlist is never deleted: on first
+          connect it is copied to the wallet&apos;s list, and disconnecting
+          switches back to it. If no wallet is installed, the button says so
+          honestly instead of pretending to connect. The address is used only
+          as a localStorage key and is never sent anywhere.
+        </p>
+      </section>
+
+      <section className="rounded-xl border border-line bg-panel p-5">
         <h3 className="font-bold text-txt">Where the data comes from</h3>
         <ul className="mt-2 list-disc space-y-1 pl-5 text-sm text-mut">
           <li>Live feed: GeckoTerminal <code className="font-mono text-txt">new_pools</code> (Solana), pages 1–2, polled every 30s.</li>
           <li>Risk fields: GeckoTerminal pool detail + token info (mint/freeze authority, honeypot flag, dev holding, holder distribution, gt_score, LP lock, launchpad/graduation).</li>
           <li>Chart: GeckoTerminal OHLCV candles (minute / hour / day).</li>
           <li>Watchlist alerts: one batched <code className="font-mono text-txt">tokens/multi</code> call (up to 30 tokens) per 30s poll — no push, no server, in-tab only.</li>
-          <li>Everything is keyless and client-side. No API key exists in this app, and no wallet or signup is needed.</li>
+          <li>Everything is keyless and client-side. No API key exists in this app, and no signup is needed. Connecting a wallet is optional and read-only: it only scopes your watchlist and alerts to that wallet, in this browser — the address is never sent anywhere. No signature is ever requested and no transaction is ever sent.</li>
         </ul>
         <p className="mt-3 text-[11px] text-dim">Data by CoinGecko API</p>
       </section>
