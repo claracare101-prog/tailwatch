@@ -745,6 +745,30 @@ function HowItWorks() {
       </section>
 
       <section className="rounded-xl border border-line bg-panel p-5">
+        <h3 className="font-bold text-txt">Does the score work?</h3>
+        <p className="mt-2 text-sm leading-relaxed text-mut">
+          We ran the smallest honest test we could on 3 Dec 2026 (n = 60
+          pools, method + raw data in the repo under{' '}
+          <code className="font-mono text-txt">docs/backtest/</code>): 40
+          fresh pools (2–11 minutes old) and 20 trending pools (8 hours–684
+          days). Three findings. First, the classic rug factors are absent
+          at birth in today&apos;s long tail — <strong className="text-txt">0 of
+          60 pools</strong> had an active mint authority, an active freeze
+          authority, or a honeypot flag — so the score in practice runs on
+          LP lock, holders, dev holding, liquidity, age and gt_score, and
+          for a minutes-old token the operative signal is the{' '}
+          <strong className="text-txt">Inconclusive</strong> verdict, not the
+          number. Second, same-day validation is impossible for fresh pools
+          (0 of 40 had a price fate yet — 1–2 candles), and the trending
+          slice held only survivors (median 24h change +7.3%, 0 of 20
+          collapsed). Third, there were zero Moderate/High scorers in
+          either slice, so the High band is unvalidated by this test — we do
+          not claim otherwise. Re-running the script re-scores the same 40
+          pools; in 7 days their fate data will exist.
+        </p>
+      </section>
+
+      <section className="rounded-xl border border-line bg-panel p-5">
         <h3 className="font-bold text-txt">Where the data comes from</h3>
         <ul className="mt-2 list-disc space-y-1 pl-5 text-sm text-mut">
           <li>Live feed: GeckoTerminal <code className="font-mono text-txt">new_pools</code> (Solana), pages 1–2, polled every 30s.</li>

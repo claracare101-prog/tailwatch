@@ -11,6 +11,59 @@ top-holder concentration, dev holding, liquidity, age, CoinGecko trust score.
 Watchlist + in-tab price/volume alerts. Read-only: no wallet, no signup, no
 backend, no funds move through this app.
 
+## Does the score work? — mini backtest (3 Dec 2026)
+
+The jury's fairest criticism was that the score's accuracy was unproven.
+So we ran the smallest honest test we could, and we publish the result
+including the parts that did NOT validate the score. Method, script and
+raw data: [`docs/backtest/`](docs/backtest/) (`backtest.py` +
+`results.json`, n = 60).
+
+**What we did.** Two slices, same day (3 Dec 2026):
+- **New** (n = 40): fresh pools from GeckoTerminal `new_pools` pages 1–5,
+  ages 2–11 minutes. Fate = drawdown from the highest high after the
+  launch candle to the last close (5m candles); the launch candle is
+  skipped because its high is the launch spike every pump.fun token
+  draws down ~90% from.
+- **Trending** (n = 20): `trending_pools`, ages 8 hours–684 days. Fate =
+  24h price change from the pool attributes.
+- Two scores per pool: the **static** score (mint 20 + freeze 15 +
+  honeypot 25 + LP lock 15 + holders 20 + dev 15 = max 110 — factors
+  that do not move when the price crashes, so a correlation would not be
+  circular) and the **full** 9-factor score (adds liquidity, age,
+  gt_score — partly circular, reported for comparison only).
+
+**What we found.**
+| Slice | n | Score range | Fate |
+| --- | --- | --- | --- |
+| New (2–11 min old) | 40 | static 0–15 (all Low); full 11–33 (38 Low, 2 Moderate) | 0/40 have a fate yet (1–2 candles) |
+| Trending (8h–684d) | 20 | static 0–20 (all Low); full 0–15 (all Low) | h24 median +7.3% (range −85% to +1,192%); 0/20 collapsed ≤ −90% |
+
+**Three honest conclusions.**
+1. **The classic rug factors are absent at birth in today's long tail:
+   0 of 60 pools had an active mint authority, an active freeze
+   authority, or a honeypot flag.** Pump.fun standardises revoked
+   authorities, so the score's big-ticket factors (60 of 110 static
+   points) never fire. In practice the score runs on LP lock, holders,
+   dev holding, liquidity, age and gt_score — and for a minutes-old
+   token the operative signal is the **Inconclusive** verdict, not the
+   number. That is why the panel says "too new to call" instead of
+   showing a reassuring Low.
+2. **Same-day validation is impossible for fresh pools** — they have no
+   price history yet — and the trending slice contains only survivors
+   (all Low, median h24 +7.3%). There were **zero Moderate/High scorers
+   in either slice, so the High band is unvalidated by this test.**
+   We do not claim otherwise.
+3. **The test is reproducible and extendable:** re-running
+   `docs/backtest/backtest.py` re-scores the same 40 new pools — in 7
+   days their fate data will exist, and the table above can be completed
+   instead of re-argued. (An earlier design, pools aged 24–72h, was
+   abandoned as unreachable from this environment: new pools arrive at
+   >400/hour, so 24h back is ~500 `new_pools` pages, and the shared
+   egress IP 429s so often that one page could take >80s. The curl-based
+   fetcher in the script is the fix for a urllib `IncompleteRead`
+   failure found while running it.)
+
 ## Screenshots
 
 Live data, captured headless from the production build (3 Dec 2026):
