@@ -21,13 +21,15 @@ export function RiskBadge({ score, band }: { score: number; band: RiskScore['ban
 export function RiskPanel({ risk }: { risk: RiskScore }) {
   const pct = risk.score
   const barColor =
-    risk.band === 'Low'
-      ? 'bg-emerald-400'
-      : risk.band === 'Moderate'
-        ? 'bg-amber-400'
-        : risk.band === 'High'
-          ? 'bg-orange-400'
-          : 'bg-rose-500'
+    risk.inconclusive
+      ? 'bg-slate-400'
+      : risk.band === 'Low'
+        ? 'bg-emerald-400'
+        : risk.band === 'Moderate'
+          ? 'bg-amber-400'
+          : risk.band === 'High'
+            ? 'bg-orange-400'
+            : 'bg-rose-500'
   return (
     <div className="rounded-xl border border-line bg-panel p-4">
       <div className="flex items-end justify-between gap-3">
@@ -36,18 +38,23 @@ export function RiskPanel({ risk }: { risk: RiskScore }) {
           <div className="mt-1 flex items-baseline gap-2">
             <span className="font-mono text-4xl font-bold text-txt">{risk.score}</span>
             <span className="text-sm text-mut">/ 100</span>
-            <RiskBadge score={risk.score} band={risk.band} />
+            {risk.inconclusive ? (
+              <span
+                className="inline-flex items-center gap-1.5 rounded-full border border-slate-400/40 bg-slate-500/15 px-2 py-0.5 text-xs font-semibold text-slate-300"
+                title="LP lock and holder data are both unknown — this token is too new to call"
+              >
+                Inconclusive — too new to call
+              </span>
+            ) : (
+              <RiskBadge score={risk.score} band={risk.band} />
+            )}
           </div>
-        </div>
-        <div className="text-right text-xs text-mut">
-          {risk.unknowns > 0 ? (
-            <span>
-              {risk.unknowns} factor{risk.unknowns > 1 ? 's' : ''} unknown —<br />
-              shown as unknown, not counted as bad.
-            </span>
-          ) : (
-            <span>All factors known.</span>
-          )}
+          <div className="mt-1 text-xs text-mut">
+            Score based on {risk.knownFactors}/9 factors
+            {risk.unknowns > 0 &&
+              ` — ${risk.unknowns} factor${risk.unknowns > 1 ? 's' : ''} unknown, shown as unknown, not counted as bad.`}
+            {risk.unknowns === 0 && ' — all factors known.'}
+          </div>
         </div>
       </div>
       <div className="mt-3 h-2 overflow-hidden rounded-full bg-line">

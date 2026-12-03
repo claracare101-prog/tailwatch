@@ -1,6 +1,7 @@
 import { useEffect, useState } from 'react'
 import { baseTokenAddress, dexName, fetchTokenInfo, type IncludedToken, type Pool, type TokenInfoAttrs } from '../lib/gecko'
 import { computeRisk } from '../lib/risk'
+import { fetchMintAuthorities, type MintAuthorities } from '../lib/solana'
 import { fmtAge, fmtPct, fmtPrice, fmtUsd, shortAddr } from '../lib/format'
 import { RiskPanel } from './RiskPanel'
 import { PriceChart } from './PriceChart'
@@ -19,6 +20,7 @@ export function TokenDetail({ pool, token, watched, onToggleWatch, onSaveAlert, 
   const [info, setInfo] = useState<TokenInfoAttrs | null>(null)
   const [infoState, setInfoState] = useState<'loading' | 'ok' | 'error'>('loading')
   const [infoError, setInfoError] = useState('')
+  const [onChain, setOnChain] = useState<MintAuthorities | null>(null)
   const [priceAbove, setPriceAbove] = useState('')
   const [priceBelow, setPriceBelow] = useState('')
   const [volAbove, setVolAbove] = useState('')
@@ -42,6 +44,19 @@ export function TokenDetail({ pool, token, watched, onToggleWatch, onSaveAlert, 
         setInfoState('error')
         setInfoError(e instanceof Error ? e.message : 'Token info failed to load.')
       })
+    return () => {
+      cancelled = true
+    }
+  }, [tokenAddr])
+
+  // On-chain cross-check: read mint/freeze authority straight from the
+  // Solana RPC, independent of the CoinGecko indexer. Read-only, no wallet.
+  useEffect(() => {
+    let cancelled = false
+    setOnChain(null)
+    fetchMintAuthorities(tokenAddr).then((r) => {
+      if (!cancelled) setOnChain(r)
+    })
     return () => {
       cancelled = true
     }
@@ -149,6 +164,92 @@ export function TokenDetail({ pool, token, watched, onToggleWatch, onSaveAlert, 
         </div>
       )}
       <RiskPanel risk={risk} />
+
+      <div className="rounded-xl border border-line bg-panel p-4">
+        <div className="text-xs uppercase tracking-wider text-dim">On-chain check · Solana RPC</div>
+        {onChain === null && (
+          <p className="mt-2 text-sm text-mut">Checking the mint account on-chain…</p>
+        )}
+        {onChain !== null && onChain.status === 'unavailable' && (
+          <p className="mt-2 text-sm text-txt">
+            <span className="rounded bg-line px-1.5 py-0.5 text-[11px] font-semibold text-dim">
+              RPC unavailable
+            </span>{' '}
+            <span className="text-mut">
+              Could not reach a Solana RPC ({onChain.error}) — authority values below come from
+              CoinGecko only, not verified on-chain.
+            </span>
+          </p>
+        )}
+        {onChain !== null && onChain.status === 'ok' && (
+          <div className="mt-2 space-y-1.5 text-sm">
+            {(() => {
+              const gtMint = info?.mint_authority ?? null
+              const gtFreeze = info?.freeze_authority ?? null
+              const mintMatch =
+                gtMint === null || gtMint === 'unknown'
+                  ? null
+                  : (gtMint === 'no') === onChain.mintRevoked
+              const freezeMatch =
+                gtFreeze === null || gtFreeze === 'unknown'
+                  ? null
+                  : (gtFreeze === 'no') === onChain.freezeRevoked
+              const compared = [mintMatch, freezeMatch].filter((m) => m !== null)
+              const mismatch = compared.some((m) => m === false)
+              return (
+                <>
+                  <p>
+                    {mismatch ? (
+                      <span className="rounded bg-amber-500/15 px-1.5 py-0.5 text-[11px] font-semibold text-amber-300">
+                        On-chain differs from CoinGecko
+                      </span>
+                    ) : (
+                      <span className="rounded bg-emerald-500/15 px-1.5 py-0.5 text-[11px] font-semibold text-emerald-300">
+                        Verified on-chain ✓
+                      </span>
+                    )}{' '}
+                    <span className="text-mut">
+                      {mismatch
+                        ? 'The chain disagrees with the indexer on at least one authority — both values are shown below, chain first.'
+                        : compared.length > 0
+                          ? 'Mint/freeze authority read straight from the mint account matches CoinGecko.'
+                          : 'Mint/freeze authority read straight from the mint account (CoinGecko has no data to compare).'}
+                    </span>
+                  </p>
+                  <div className="flex justify-between gap-2">
+                    <span className="text-mut">Mint authority (chain)</span>
+                    <span className="font-mono text-txt">
+                      {onChain.mintRevoked ? 'Revoked' : 'Still active'}
+                      {mintMatch === false && (
+                        <span className="text-amber-300">
+                          {' '}
+                          · CoinGecko says {gtMint === 'no' ? 'Revoked' : 'Still active'}
+                        </span>
+                      )}
+                    </span>
+                  </div>
+                  <div className="flex justify-between gap-2">
+                    <span className="text-mut">Freeze authority (chain)</span>
+                    <span className="font-mono text-txt">
+                      {onChain.freezeRevoked ? 'Revoked' : 'Still active'}
+                      {freezeMatch === false && (
+                        <span className="text-amber-300">
+                          {' '}
+                          · CoinGecko says {gtFreeze === 'no' ? 'Revoked' : 'Still active'}
+                        </span>
+                      )}
+                    </span>
+                  </div>
+                  <p className="text-[11px] text-dim">
+                    Read-only getAccountInfo via {onChain.rpc.replace('https://', '')} — no wallet,
+                    no signing.
+                  </p>
+                </>
+              )
+            })()}
+          </div>
+        )}
+      </div>
 
       {info && (
         <div className="rounded-xl border border-line bg-panel p-4">

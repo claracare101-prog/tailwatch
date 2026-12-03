@@ -5,11 +5,51 @@ Submit by 15 Dec 23:59 UTC (16 Dec 06:59 WIB).
 
 **Live:** https://claracare101-prog.github.io/tailwatch/
 
-A live feed of newly minted Solana tokens, each with a **transparent,
+A live feed of new Solana pools, each with a **transparent,
 factor-by-factor risk score** — mint/freeze authority, honeypot flag, LP lock,
 top-holder concentration, dev holding, liquidity, age, CoinGecko trust score.
 Watchlist + in-tab price/volume alerts. Read-only: no wallet, no signup, no
 backend, no funds move through this app.
+
+## Screenshots
+
+Live data, captured headless from the production build (3 Dec 2026):
+
+| Feed | Price chart |
+| --- | --- |
+| ![Live feed](docs/screenshots/feed.jpg) | ![Price chart](docs/screenshots/chart.jpg) |
+
+| Risk panel (9 factors + confidence) | On-chain check |
+| --- | --- |
+| ![Risk panel](docs/screenshots/risk-panel.jpg) | ![On-chain check](docs/screenshots/onchain.jpg) |
+
+Demo video (68s): https://youtu.be/Be_rwybFpWI
+
+## How Solana is used
+
+Tailwatch is a Solana-native analytics tool — it cannot exist without Solana
+on-chain data, and it reads that data two independent ways:
+
+1. **CoinGecko onchain indexer (GeckoTerminal)** — the live feed of new
+   pools, pool stats, token info (mint/freeze authority, honeypot flag, dev
+   holding, holder distribution, gt_score) and OHLCV candles, all from
+   `api.geckoterminal.com` (keyless). This is the "CoinGecko data at work"
+   the Analytics track asks for.
+2. **Direct Solana RPC cross-check** (`src/lib/solana.ts`) — the token
+   detail panel reads the mint account itself via `getAccountInfo`
+   (api.mainnet-beta.solana.com, fallback solana-rpc.publicnode.com) and
+   parses the SPL mint layout (mint authority = COption u32 at offset 0,
+   freeze authority = COption u32 at offset 46; same first 82 bytes for
+   SPL Token and Token-2022) to show a **"Verified on-chain ✓"** badge
+   when the chain agrees with the indexer, both values honestly when they
+   disagree, and "RPC unavailable — GeckoTerminal data only" when no RPC
+   can be reached. Read-only: no wallet, no signing, no funds, no program
+   of ours on-chain — the check is the product's second, independent
+   source of truth for the two authorities that matter most in a rug.
+
+What Solana is NOT used for (honest scope): there is no wallet connect, no
+transaction, and no on-chain program — Tailwatch is a read-only scanner,
+not a trading terminal.
 
 ## Why this, not another price dashboard
 
@@ -107,10 +147,44 @@ build, no backend, no wallet, no signup.
   brand-new pool, the chart panel says "No candles yet" instead of inventing
   data.
 
+## Verification — fix round 2 (3 Dec 2026, jury fixes 1–5)
+
+- `npm run build` clean (tsc + vite, 0 errors).
+- SPL mint layout verified live against 5 real mints via RPC: BONK
+  (SPL Token, 82 bytes) + 4 fresh pump.fun tokens (Token-2022, 379–412
+  bytes) — mint authority COption u32 at offset 0, freeze authority at
+  offset 46; all 5 parse as revoked/revoked and match GeckoTerminal's
+  `mint_authority`/`freeze_authority` exactly. `fetchMintAuthorities`
+  unit-tested end-to-end (BONK + fresh pump token + non-mint account).
+- `computeRisk` unit-tested: fresh token (LP + holders unknown) →
+  inconclusive true, knownFactors 7/9; established token → 9/9 known,
+  inconclusive false.
+- Headless Chromium against the production build: feed 21–40 live pools;
+  detail panel shows **"Score based on X/9 factors"** and
+  **"Inconclusive — too new to call"** on fresh tokens (verified on
+  screenshots: 21/100, 6/9 factors, LP + holders unknown);
+  **"Verified on-chain ✓"** badge with chain values matching CoinGecko
+  (fallback to publicnode RPC when mainnet-beta 403s in the sandbox);
+  chart renders at the real price level with adaptive precision; outlier
+  display filter verified on real data (GLOVA single candle: high
+  1.8e-06 vs median close 2.0e-09 — wild tick hidden, fallback keeps the
+  candle). Screenshots in `docs/screenshots/` (feed, chart, risk panel,
+  on-chain check) are the actual renders from this run.
+- Note: the sandbox's shared egress IP is rate-limited by GeckoTerminal
+  at times (429 → CORS error in the browser console, feed page 2 / token
+  info fail while page 1 still renders). This is a VM-egress artifact,
+  not an app bug: the app degrades honestly (pool-data-only score,
+  "Risk factors unavailable", unknown fields) and real users on their own
+  IPs are unaffected. The on-chain RPC fallback (mainnet-beta →
+  publicnode) exists for the same reason.
+
 ## Known gaps / limitations
 
 - Top-holder concentration is unknowable for minutes-old tokens (CoinGecko
-  publishes no distribution yet) — shown as unknown, not estimated.
+  publishes no distribution yet) — shown as unknown, not estimated, and
+  the panel now says so with a confidence count ("Score based on X/9
+  factors") plus an "Inconclusive — too new to call" verdict when LP lock
+  and holder data are both missing.
 - LP-lock is null on Meteora pools — shown as unknown.
 - Top-holders endpoint (`/tokens/{addr}/top_holders`) is key-gated (401
   keyless); the free Analyst plan may unlock it — not verified, registration
@@ -118,4 +192,10 @@ build, no backend, no wallet, no signup.
 - Alerts are in-tab only (no push without a backend); watchlist lives in one
   browser's localStorage.
 - Chart candles for a seconds-old token may be a single flat line — that is
-  the real data, not a bug.
+  the real data, not a bug. Wild high ticks (>100× the median close) are
+  hidden from the chart display only (count shown under the chart); the
+  underlying data is unchanged.
+- The on-chain RPC check depends on public RPCs: if both are unreachable
+  the panel says "RPC unavailable" instead of showing a badge it could not
+  verify. In the sandbox, api.mainnet-beta.solana.com intermittently 403s
+  from the browser and the publicnode fallback carries the check.

@@ -38,6 +38,14 @@ export interface RiskScore {
   band: 'Low' | 'Moderate' | 'High' | 'Extreme'
   factors: RiskFactor[]
   unknowns: number
+  // How many of the 9 factors had real data behind them. A score built on
+  // 4 known factors is weaker evidence than the same score on 9 — the UI
+  // says so instead of letting a low number look reassuring on its own.
+  knownFactors: number
+  // True when BOTH LP lock and holder distribution are unknown: the token
+  // is too new for the two fields that would catch most rugs. The UI then
+  // shows "Inconclusive — too new to call" instead of a reassuring Low band.
+  inconclusive: boolean
 }
 
 const num = (v: string | null | undefined): number | null => {
@@ -172,5 +180,17 @@ export function computeRisk(pool: Pool, info: TokenInfoAttrs | null): RiskScore 
   const score = Math.max(0, Math.min(100, raw))
   const band: RiskScore['band'] =
     score >= 75 ? 'Extreme' : score >= 50 ? 'High' : score >= 25 ? 'Moderate' : 'Low'
-  return { score, band, factors, unknowns: factors.filter((f) => f.status === 'unknown').length }
+  const unknowns = factors.filter((f) => f.status === 'unknown').length
+  const lpUnknown = factors.find((f) => f.id === 'lp')?.status === 'unknown'
+  const holdersUnknown = factors.find((f) => f.id === 'holders')?.status === 'unknown'
+  return {
+    score,
+    band,
+    factors,
+    unknowns,
+    knownFactors: factors.length - unknowns,
+    // LP lock + holder concentration are the two fields that catch most
+    // rugs; when both are missing the token is too new to call either way.
+    inconclusive: lpUnknown && holdersUnknown,
+  }
 }

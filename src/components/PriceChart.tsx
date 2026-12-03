@@ -20,6 +20,7 @@ export function PriceChart({ poolAddress }: { poolAddress: string }) {
   const [tf, setTf] = useState<TfKey>('5m')
   const [status, setStatus] = useState<'loading' | 'ok' | 'empty' | 'error'>('loading')
   const [error, setError] = useState('')
+  const [hiddenOutliers, setHiddenOutliers] = useState(0)
 
   useEffect(() => {
     const el = containerRef.current
@@ -57,12 +58,25 @@ export function PriceChart({ poolAddress }: { poolAddress: string }) {
           return
         }
         const valid = rows.filter((r) => r[1] > 0 && r[4] > 0)
+        // Outlier display filter: GeckoTerminal sometimes returns absurd
+        // high ticks for minutes-old pools (e.g. a 0.1787 high on a token
+        // trading at 2.6e-11), which compresses the real price line to zero.
+        // Candles whose high is >100x the median close are hidden from the
+        // DISPLAY only — no data is changed, and the count is shown below.
+        // Without this, the chart for the freshest tokens (the feed's whole
+        // point) is a flat line at zero.
+        const closes = [...valid.map((r) => r[4])].sort((a, b) => a - b)
+        const medianClose = closes.length > 0 ? closes[Math.floor(closes.length / 2)] : 0
+        const filtered =
+          medianClose > 0 ? valid.filter((r) => r[2] <= 100 * medianClose) : valid
+        const shown = filtered.length > 0 ? filtered : valid
+        const hiddenCount = valid.length - shown.length
         // Adaptive precision: the axis/tooltip must resolve the smallest
         // price in the data to 4 significant figures. Fixed 8 decimals
         // rounded sub-1e-8 tokens (common in this feed, e.g. $3.26e-11)
         // to 0.00000000 and flattened their chart to zero.
         const ref = Math.min(
-          ...valid.flatMap((r) => [r[1], r[2], r[3], r[4]]).filter((v) => v > 0),
+          ...shown.flatMap((r) => [r[1], r[2], r[3], r[4]]).filter((v) => v > 0),
         )
         const precision = chartPrecision(ref)
         const series = chartRef.current.addSeries(CandlestickSeries, {
@@ -74,7 +88,7 @@ export function PriceChart({ poolAddress }: { poolAddress: string }) {
           priceFormat: { type: 'price', precision, minMove: 10 ** -precision },
         })
         series.setData(
-          valid
+          shown
             .map((r) => ({
               time: r[0] as UTCTimestamp,
               open: r[1],
@@ -85,6 +99,7 @@ export function PriceChart({ poolAddress }: { poolAddress: string }) {
         )
         chartRef.current.timeScale().fitContent()
         setStatus('ok')
+        setHiddenOutliers(hiddenCount)
       })
       .catch((e: unknown) => {
         if (cancelled) return
@@ -135,7 +150,11 @@ export function PriceChart({ poolAddress }: { poolAddress: string }) {
         </div>
       )}
       <div ref={containerRef} className={status === 'ok' ? 'block' : 'hidden'} />
-      <p className="mt-2 text-[11px] text-dim">Candles: CoinGecko onchain OHLCV. Data by CoinGecko API.</p>
+      <p className="mt-2 text-[11px] text-dim">
+        Candles: CoinGecko onchain OHLCV. Data by CoinGecko API.
+        {hiddenOutliers > 0 &&
+          ` ${hiddenOutliers} wild candle${hiddenOutliers > 1 ? 's' : ''} hidden from display (high >100× median close) — data unchanged.`}
+      </p>
     </div>
   )
 }

@@ -520,7 +520,7 @@ export default function App() {
                   <div className="text-2xl">◉</div>
                   <p className="mt-2 font-semibold text-txt">Pick a token from the feed</p>
                   <p className="mx-auto mt-1 max-w-sm text-sm text-mut">
-                    Click any newly minted token to see its price chart, the full transparent
+                    Click any new pool to see its price chart, the full transparent
                     risk breakdown — every factor, every point — and set watchlist alerts.
                   </p>
                   <p className="mt-3 text-[11px] text-dim">Data by CoinGecko API</p>
