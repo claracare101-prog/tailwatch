@@ -19,13 +19,15 @@ let queue: Promise<unknown> = Promise.resolve()
 
 function gt<T>(path: string): Promise<T> {
   const run = queue.then(async () => {
-    // One retry on rate-limit / transient failure: the free tier 429s
-    // under load, and a 429 response carries no CORS headers, so the
-    // browser logs a console error for a call that would have succeeded
-    // a few seconds later. Retrying once inside the queue keeps the UI
-    // (and the console) quieter without ever hammering the API.
+    // Retries with exponential back-off: the free tier 429s under load,
+    // and a 429 response carries no CORS headers, so the browser logs a
+    // console error for a call that would have succeeded a few seconds
+    // later. Retrying inside the queue (3 attempts, delays doubling)
+    // keeps the UI (and the console) quieter without ever hammering
+    // the API. A 429 also sets a 30s global gate (lastCall) so the
+    // whole queue backs off, not just the one call.
     let lastErr: unknown = null
-    for (let attempt = 0; attempt < 2; attempt++) {
+    for (let attempt = 0; attempt < 3; attempt++) {
       const wait = 2000 - (Date.now() - lastCall)
       if (wait > 0) await new Promise((r) => setTimeout(r, wait))
       lastCall = Date.now()
@@ -34,19 +36,19 @@ function gt<T>(path: string): Promise<T> {
           headers: { Accept: 'application/json' },
         })
         if (res.status === 429) {
-          // Back off hard on a rate limit; retry once, then surface it.
+          // Back off hard on a rate limit; retry with a doubling delay.
           lastCall = Date.now() + 30_000
           lastErr = new Error('Rate limited by CoinGecko (429). Retrying shortly.')
-          await new Promise((r) => setTimeout(r, 5000))
+          await new Promise((r) => setTimeout(r, 5000 * 2 ** attempt))
           continue
         }
         if (!res.ok) throw new Error(`GeckoTerminal ${res.status} on ${path}`)
         return (await res.json()) as T
       } catch (e) {
         lastErr = e
-        if (attempt === 0 && e instanceof TypeError) {
-          // Network-level failure (offline / reset) — one retry.
-          await new Promise((r) => setTimeout(r, 3000))
+        if (attempt < 2 && e instanceof TypeError) {
+          // Network-level failure (offline / reset) — retry, doubling.
+          await new Promise((r) => setTimeout(r, 3000 * 2 ** attempt))
           continue
         }
         throw e

@@ -99,6 +99,17 @@ token. That is why the score is always shown with its factors, and
 why a fresh token reads Inconclusive instead of a number. Total
 pools scored across both runs: **206**.
 
+**Factor hunt (same n = 146).** We also checked whether any single
+factor predicts h24: Spearman(age, h24) = 0.11; median h24 by age
+bucket is +42.5% (<24h, n = 13), −33.5% (1–7d, n = 19, both
+collapses), −25.1% (7–30d, n = 11), −10.8% (>30d, n = 103);
+mint-active vs not −11.2% vs −11.8%; freeze-active vs not −4.2% vs
+−12.0%. Nothing here is a signal — the <24h bucket looks best only
+because a <24h token reaches the trending list *by* pumping (survivor
+bias), and the active-authority splits are within noise. No predictive
+signal was added to the score on this basis; adding one would be
+fitting noise.
+
 ## Screenshots
 
 Live data, captured headless from the production build (3 Dec 2026):
