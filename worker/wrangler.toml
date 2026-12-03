@@ -1,0 +1,28 @@
+# Tailwatch CoinGecko proxy — Cloudflare Worker (free tier, $0)
+#
+# Why this exists: the CoinGecko Analyst plan unlocks `top_holders` (and
+# `new_pools` pages past 10), but the API key must NEVER reach the browser —
+# a leaked key is a hackathon disqualification. This Worker holds the key as
+# a Worker secret and exposes only two narrow, read-only routes to the app.
+# The app keeps working keyless if the proxy is not configured (fallback).
+#
+# Routes (all GET, CORS: Tailwatch Pages origin + localhost):
+#   /health                          -> {"ok":true,"analyst":true|false} (no key material)
+#   /top-holders?address=...&holders=10
+#                                    -> Pro API /onchain/networks/solana/tokens/{address}/top_holders
+#   /new-pools?page=N                -> Pro API /onchain/networks/solana/new_pools?page=N
+#                                      (pages past 10 are Analyst-only; keyless app uses pages 1-2)
+# Cache: 5 min via Cache API when available. Upstream errors pass through
+# as JSON {error} — never the upstream body (it can echo request details).
+#
+# Deploy (needs a Cloudflare account — one-time, free):
+#   cd tailwatch/worker && npx wrangler login && npx wrangler deploy
+#   npx wrangler secret put CG_API_KEY   # paste the Analyst key, never in a file
+# Then build the app with the Worker URL:
+#   VITE_ANALYST_PROXY=https://tailwatch-cg-proxy.<you>.workers.dev npm run build
+# Without VITE_ANALYST_PROXY the app stays keyless (current behaviour).
+
+name = "tailwatch-cg-proxy"
+main = "worker.ts"
+compatibility_date = "2026-12-01"
+workers_dev = true

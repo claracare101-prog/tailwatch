@@ -3,6 +3,7 @@ import { baseTokenAddress, dexName, fetchTokenInfo, type IncludedToken, type Poo
 import { computeRisk } from '../lib/risk'
 import { fetchMintAuthorities, type MintAuthorities } from '../lib/solana'
 import { fmtAge, fmtPct, fmtPrice, fmtUsd, shortAddr } from '../lib/format'
+import { fetchTopHolders, type TopHoldersResult } from '../lib/analyst'
 import { RiskPanel } from './RiskPanel'
 import { PriceChart } from './PriceChart'
 import type { WatchedToken } from '../lib/store'
@@ -20,6 +21,7 @@ export function TokenDetail({ pool, token, watched, onToggleWatch, onSaveAlert, 
   const [info, setInfo] = useState<TokenInfoAttrs | null>(null)
   const [infoState, setInfoState] = useState<'loading' | 'ok' | 'error'>('loading')
   const [infoError, setInfoError] = useState('')
+  const [topHolders, setTopHolders] = useState<TopHoldersResult | null>(null)
   const [onChain, setOnChain] = useState<MintAuthorities | null>(null)
   const [priceAbove, setPriceAbove] = useState('')
   const [priceBelow, setPriceBelow] = useState('')
@@ -45,6 +47,20 @@ export function TokenDetail({ pool, token, watched, onToggleWatch, onSaveAlert, 
         setInfoState('error')
         setInfoError(e instanceof Error ? e.message : 'Token info failed to load.')
       })
+    return () => {
+      cancelled = true
+    }
+  }, [tokenAddr])
+
+  // Live top-holders via the Analyst proxy (key server-side). Null when
+  // the proxy is not configured or the token has no holder data yet — the
+  // keyless distribution row below stays the fallback, never an error.
+  useEffect(() => {
+    let cancelled = false
+    setTopHolders(null)
+    fetchTopHolders(tokenAddr).then((d) => {
+      if (!cancelled) setTopHolders(d)
+    })
     return () => {
       cancelled = true
     }
@@ -165,6 +181,34 @@ export function TokenDetail({ pool, token, watched, onToggleWatch, onSaveAlert, 
         </div>
       )}
       <RiskPanel risk={risk} />
+
+      {topHolders && (
+        <div className="rounded-xl border border-line bg-panel p-4">
+          <div className="text-xs uppercase tracking-wider text-dim">Top holders · live (Analyst)</div>
+          <p className="mt-1 text-sm text-txt">
+            Top 10 hold{' '}
+            <span className="font-mono font-semibold">{topHolders.top10Pct.toFixed(1)}%</span> of
+            supply.
+          </p>
+          <div className="mt-2 space-y-1">
+            {topHolders.holders.slice(0, 5).map((h) => (
+              <div key={h.address} className="flex items-center justify-between gap-2 text-sm">
+                <span className="font-mono text-mut">
+                  #{h.rank} {shortAddr(h.address)}
+                  {h.label ? ` · ${h.label}` : ''}
+                </span>
+                <span className="font-mono font-semibold text-txt">{h.percentage.toFixed(2)}%</span>
+              </div>
+            ))}
+          </div>
+          <p className="mt-2 text-[11px] leading-relaxed text-dim">
+            Live top-holders via the CoinGecko Analyst plan through the Tailwatch proxy — the API
+            key stays server-side and never reaches your browser. Minutes-old tokens usually have
+            no holder data yet; then this panel stays hidden and the distribution row below
+            applies.
+          </p>
+        </div>
+      )}
 
       <div className="rounded-xl border border-line bg-panel p-4">
         <div className="text-xs uppercase tracking-wider text-dim">On-chain check · Solana RPC</div>

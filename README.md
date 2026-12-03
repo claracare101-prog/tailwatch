@@ -124,6 +124,17 @@ in the front-end code, and the app stays keyless (CoinGecko's own
 warning: a leaked key takes the entry out of the running). Script +
 raw data: `docs/backtest/backtest_aged.py` + `results-aged.json`.
 
+**Update — Analyst plan is now live in the app via a keyless proxy (4 Dec).**
+The same key now also serves the app through a Cloudflare Worker (free
+tier, $0): `tailwatch/worker/` holds the key as a Worker secret and
+exposes only `/top-holders` and `/new-pools` (pages past 10) as read-only
+routes. The detail panel shows live top-10 holders when the proxy is
+configured (build with `VITE_ANALYST_PROXY=<worker URL>`); without it
+the app falls back to the keyless distribution row, unchanged. The key
+never reaches the browser. Worker logic verified locally against the
+real Pro API (health, top-holders, page-2600 new_pools all 200);
+deploy needs a Cloudflare login — see `tailwatch/worker/wrangler.toml`.
+
 Method: binary-search `new_pools` pages for the 24h boundary (creation
 runs ~30 pools/min, so 24h back is ~page 2,600), then score 150
 consecutive pools, same verbatim scoring, fate = h24 % change +
@@ -363,9 +374,11 @@ dependency, no signing, no transactions.
   factors") plus an "Inconclusive — too new to call" verdict when LP lock
   and holder data are both missing.
 - LP-lock is null on Meteora pools — shown as unknown.
-- Top-holders endpoint (`/tokens/{addr}/top_holders`) is key-gated (401
-  keyless); the free Analyst plan may unlock it — not verified, registration
-  is a separate step.
+- Top-holders endpoint (`/tokens/{addr}/top_holders`) is Analyst-gated
+  (401 keyless, 200 with the key — verified 3 Dec in the aged backtest).
+  The app reads it live through the Cloudflare Worker proxy
+  (`tailwatch/worker/`, key server-side) when `VITE_ANALYST_PROXY` is set
+  at build time; otherwise the keyless distribution row is the fallback.
 - Alerts are in-tab only (no push without a backend); watchlist lives in one
   browser's localStorage.
 - Chart candles for a seconds-old token may be a single flat line — that is
