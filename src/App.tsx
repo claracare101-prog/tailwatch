@@ -943,7 +943,25 @@ function HowItWorks() {
           token is a rug; catastrophic outcomes are too rare among
           trending survivors to validate (2 of 146 collapsed). Re-running
           the scripts re-scores the same pools; in 7 days the fresh
-          pools&apos; fate data will exist.
+          pools&apos; fate data will exist. Fourth, the same evening the
+          CoinGecko Analyst key arrived and unlocked the aged slice the
+          free plan blocks (new_pools pages past 10; the top_holders
+          endpoint): n = 150 pools about 24 hours old, pages 2,595–2,618.
+          The full score separated 24h returns there — Low pools held
+          roughly flat (median −0.2%, n = 57) while Moderate pools fell a
+          median −18.1% (n = 93), Spearman −0.28 — the first non-noise
+          separation in any slice. But it did not separate collapse risk:
+          21.1% of Low pools collapsed (≤ −90% in 24h) vs 17.2% of
+          Moderate, and 28 of 150 collapsed overall. A Low band at a day
+          old is not a safety verdict. The key itself is never in the
+          app — it is used only by the offline validation scripts, and
+          the app stays keyless. A stratified follow-up (30 pools at
+          each of 24/36/48/60/72h, n = 122) found the validation window
+          itself ends at about a day: at 36h and beyond, 90 of 92 pools
+          show exactly 0.0% 24h change because they are dead — zero
+          trades in 24 hours — so no return-based check is possible
+          there. The score is built for the window where a token is
+          still alive.
         </p>
       </section>
 

@@ -60,11 +60,12 @@ raw data: [`docs/backtest/`](docs/backtest/) (`backtest.py` +
    `docs/backtest/backtest.py` re-scores the same 40 new pools — in 7
    days their fate data will exist, and the table above can be completed
    instead of re-argued. (An earlier design, pools aged 24–72h, was
-   abandoned as unreachable from this environment: new pools arrive at
+   first abandoned as unreachable from this environment: new pools arrive at
    >400/hour, so 24h back is ~500 `new_pools` pages, and the shared
    egress IP 429s so often that one page could take >80s. The curl-based
    fetcher in the script is the fix for a urllib `IncompleteRead`
-   failure found while running it.)
+   failure found while running it. It later became reachable — see the
+   Analyst-plan update below.)
 
 **Update — trending extension, same day (n = 146).** The aged slice
 (24–72h pools) turned out to be unreachable on the free plan:
@@ -111,6 +112,77 @@ because a <24h token reaches the trending list *by* pumping (survivor
 bias), and the active-authority splits are within noise. No predictive
 signal was added to the score on this basis; adding one would be
 fitting noise.
+
+**Update — aged slice via the CoinGecko Analyst plan, same day (n = 150).**
+The hackathon Analyst API key arrived by email the same evening (3 Dec
+21:31 WIB; Pro API, access until 31 Dec 2026) and unlocked what the
+free plan blocks: `new_pools` pages past 10 (verified 200 on page 11,
+which returns 401 keyless) and the `top_holders` endpoint (401 keyless,
+200 with the key). The key is used **only** from an environment
+variable by the offline validation scripts — it is not in the repo, not
+in the front-end code, and the app stays keyless (CoinGecko's own
+warning: a leaked key takes the entry out of the running). Script +
+raw data: `docs/backtest/backtest_aged.py` + `results-aged.json`.
+
+Method: binary-search `new_pools` pages for the 24h boundary (creation
+runs ~30 pools/min, so 24h back is ~page 2,600), then score 150
+consecutive pools, same verbatim scoring, fate = h24 % change +
+collapsed (≤ −90%). One correction to the label: at ~30 pools/min,
+150 consecutive pools span only ~5 minutes of creation time, so this
+slice is **~24h old (24.0–24.2h), not 24–72h** — the genuine 24–72h
+spread was sampled separately (`backtest_aged_strat.py` +
+`results-aged-strat.json`, 30 pools at each of 24/36/48/60/72h,
+n = 122): the 24h stratum replicates the direction weakly (median h24
+−6.9%, Spearman(full, h24) = −0.10, n = 30 — the n = 150 slice above
+is the reliable estimate), but at 36h and beyond the fate metric itself
+dies — h24 is exactly 0.0 for 90 of 92 pools at 36–72h, and a direct
+check shows why: volume_h24 = 0 and zero transactions in 24h. Pools
+that do not trend are dead within about a day; their price is frozen,
+so no return-based validation is possible there (the 72h stratum
+stopped at n = 2 because page 7,525 returned empty — a deep-pagination
+cap is suspected). The pooled Spearman across strata (+0.34) is
+meaningless with 75% tied fate and is not claimed as a signal. Two
+things survive the stratification: (1) the ~24h window is the only
+age where validation works, which is exactly the window the score is
+built for — by 36h a token is either alive-and-trending or dead; and
+(2) the Analyst endpoint agrees with the free holder field wherever
+both exist (112/112 within 1 point, median absolute difference 0.0),
+while filling gaps where the free field is null.
+
+| Full band | n | Median h24 | Collapsed (≤ −90%) |
+| --- | --- | --- | --- |
+| Low | 57 | −0.2% | 12 (21.1%) |
+| Moderate | 93 | −18.1% | 16 (17.2%) |
+| High | 0 | — | — |
+
+Spearman(static score, h24) = **−0.06**, Spearman(full score, h24) =
+**−0.28** (n = 150, all with a fate). Mint authority active in 0/150,
+freeze active in 0/150, honeypot in 0/150. Overall 28/150 collapsed
+(18.7%) — collapses are common at this age, unlike among trending
+survivors (2/146). The Analyst `top_holders` endpoint populated for
+104/150 tokens; where both exist its top-10 sum agrees with the free
+`holders.distribution_percentage.top_10` (spot-checked: 100.0 vs 100.0
+on a 1-holder token; 92.52 vs 92.5208 on another) — the endpoint's
+addition is per-holder identity/labels (e.g. which wallet is the LP),
+not a different concentration number, and it fills gaps where the free
+field is null (one token: free null, endpoint 100.0). Top-10
+concentration at this age is extreme: 87 of the 104 populated tokens
+sit at ~100%.
+
+**What this means, honestly.** Two things, in opposite directions.
+(1) The full score **does** separate 24h returns at this age — Low
+pools held roughly flat (median −0.2%) while Moderate pools fell a
+median −18.1%, Spearman −0.28 — the first non-noise separation in any
+slice (trending was 0.00/−0.07). That is a real, if modest, signal,
+and it comes from the operative factors at this age (LP lock, holders,
+dev, liquidity), since mint/freeze/honeypot are all zero here.
+(2) The score does **not** separate collapse risk: 21.1% of Low pools
+collapsed vs 17.2% of Moderate — statistically the same. A Low band at
+24h old is not a safety verdict; a fifth of them still went to ~zero
+within a day. Both findings stay in the open: the median-return
+separation is the score's best validation so far, and the collapse
+non-separation is its sharpest limit. Total pools scored across all
+runs: **478** (60 + 146 + 150 + 122).
 
 ## Screenshots
 
