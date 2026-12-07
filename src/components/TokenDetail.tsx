@@ -4,6 +4,14 @@ import { computeRisk } from '../lib/risk'
 import { fetchMintAuthorities, type MintAuthorities } from '../lib/solana'
 import { fmtAge, fmtPct, fmtPrice, fmtUsd, shortAddr } from '../lib/format'
 import { fetchTopHolders, type TopHoldersResult } from '../lib/analyst'
+import {
+  analystEnabled,
+  poolSnapshot,
+  requestAnalystBrief,
+  type AnalystResult,
+  type TokenSnapshot,
+} from '../lib/aiAnalyst'
+import { AnalystResultView } from './AnalystResult'
 import { RiskPanel } from './RiskPanel'
 import { PriceChart } from './PriceChart'
 import type { WatchedToken } from '../lib/store'
@@ -23,6 +31,10 @@ export function TokenDetail({ pool, token, watched, onToggleWatch, onSaveAlert, 
   const [infoError, setInfoError] = useState('')
   const [topHolders, setTopHolders] = useState<TopHoldersResult | null>(null)
   const [onChain, setOnChain] = useState<MintAuthorities | null>(null)
+  const [aiResult, setAiResult] = useState<AnalystResult | null>(null)
+  const [aiSnapshots, setAiSnapshots] = useState<TokenSnapshot[]>([])
+  const [aiStatus, setAiStatus] = useState<'idle' | 'loading' | 'error'>('idle')
+  const [aiError, setAiError] = useState('')
   const [priceAbove, setPriceAbove] = useState('')
   const [priceBelow, setPriceBelow] = useState('')
   const [volAbove, setVolAbove] = useState('')
@@ -94,6 +106,50 @@ export function TokenDetail({ pool, token, watched, onToggleWatch, onSaveAlert, 
   const risk = computeRisk(pool, info)
   const price = Number(a.base_token_price_usd ?? NaN)
   const tx24 = a.transactions.h24
+
+  // Per-token AI brief: the same Analyst endpoint, one token, full 9-factor
+  // data attached. Reset whenever a different token is opened.
+  useEffect(() => {
+    setAiResult(null)
+    setAiSnapshots([])
+    setAiStatus('idle')
+    setAiError('')
+  }, [tokenAddr])
+
+  const askAnalyst = async () => {
+    setAiStatus('loading')
+    setAiError('')
+    try {
+      const snap = poolSnapshot(pool, token)
+      snap.score = risk.score
+      snap.band = risk.band
+      snap.knownFactors = risk.knownFactors
+      snap.inconclusive = risk.inconclusive
+      if (info) {
+        snap.mint = info.mint_authority ?? undefined
+        snap.freeze = info.freeze_authority ?? undefined
+        snap.honeypot = info.is_honeypot ?? undefined
+        const distTop10 = info.holders?.distribution_percentage?.top_10
+        snap.top10Pct = topHolders
+          ? topHolders.top10Pct
+          : distTop10 != null
+            ? Number(distTop10)
+            : null
+        snap.devPct =
+          info.developer_holding_percentage != null
+            ? Number(info.developer_holding_percentage)
+            : null
+        snap.gtScore = info.gt_score
+      }
+      const r = await requestAnalystBrief([snap])
+      setAiSnapshots([snap])
+      setAiResult(r)
+      setAiStatus('idle')
+    } catch (e) {
+      setAiStatus('error')
+      setAiError(e instanceof Error ? e.message : 'AI Analyst failed.')
+    }
+  }
 
   const saveAlerts = () => {
     const toNum = (s: string) => {
@@ -181,6 +237,48 @@ export function TokenDetail({ pool, token, watched, onToggleWatch, onSaveAlert, 
         </div>
       )}
       <RiskPanel risk={risk} />
+
+      <div className="rounded-xl border border-line bg-panel p-4">
+        <div className="flex flex-wrap items-center justify-between gap-2">
+          <div className="text-xs uppercase tracking-wider text-dim">AI Analyst · this token</div>
+          {analystEnabled() && (
+            <button
+              onClick={askAnalyst}
+              disabled={aiStatus === 'loading'}
+              className="rounded-lg bg-lime px-3 py-1.5 text-sm font-bold text-ink hover:opacity-90 disabled:cursor-not-allowed disabled:opacity-50"
+            >
+              {aiStatus === 'loading'
+                ? 'Reading the data… (~10s)'
+                : aiResult
+                  ? 'Ask again with fresh data'
+                  : '✦ Ask the AI Analyst'}
+            </button>
+          )}
+        </div>
+        {!analystEnabled() && (
+          <p className="mt-2 text-sm text-mut">
+            AI Analyst is not configured in this build — the proxy URL was not set at build time.
+          </p>
+        )}
+        {aiStatus === 'idle' && !aiResult && analystEnabled() && (
+          <p className="mt-2 text-sm text-mut">
+            The model reads this token&apos;s live price, liquidity, volume and full 9-factor risk
+            score, then writes a short read on it — what stands out, and what to watch. Every
+            claim it makes is checked against the numbers above before it is shown.
+          </p>
+        )}
+        {aiStatus === 'error' && (
+          <p className="mt-2 text-sm">
+            <strong className="text-rose-300">AI Analyst failed:</strong>{' '}
+            <span className="text-txt">{aiError}</span> — no brief was faked in its place.
+          </p>
+        )}
+        {aiResult && (
+          <div className="mt-3">
+            <AnalystResultView result={aiResult} snapshots={aiSnapshots} />
+          </div>
+        )}
+      </div>
 
       {topHolders && (
         <div className="rounded-xl border border-line bg-panel p-4">

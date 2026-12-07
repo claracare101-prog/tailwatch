@@ -1,18 +1,37 @@
-// Tailwatch CoinGecko proxy — Cloudflare Worker (free tier, $0).
-// Holds the Analyst API key as a Worker secret (env.CG_API_KEY) and exposes
-// only two narrow read-only routes. The key never reaches the browser, is
-// never logged, and never appears in any response. See wrangler.toml.
+// Tailwatch CoinGecko proxy + AI Analyst — Cloudflare Worker (free tier, $0).
+// Holds TWO keys as Worker secrets (env.CG_API_KEY, env.LLM_API_KEY) and
+// exposes only narrow read-only routes. Neither key ever reaches the
+// browser, is ever logged, or ever appears in any response. See wrangler.toml.
+//
+// /health       GET  -> { ok, analyst, llm }
+// /top-holders  GET  -> CoinGecko Pro top_holders (Analyst key server-side)
+// /new-pools    GET  -> CoinGecko Pro new_pools pages past 10
+// /analyst      POST -> LLM research brief + anomaly flags for a cohort of
+//                       live pools. Body: { tokens: TokenSnapshot[] }.
+//                       The LLM (Runcrate free tier, openai/gpt-oss-120b)
+//                       reads ONLY the numbers in the request. Every flag it
+//                       returns must cite evidence drawn from those numbers;
+//                       the Worker drops any flag whose evidence does not
+//                       match the input snapshot, so an unverifiable claim
+//                       can never reach the UI. The client re-checks the
+//                       evidence a second time against the snapshot it sent.
 
 const PRO = 'https://pro-api.coingecko.com/api/v3/onchain'
+const LLM_BASE = 'https://api.runcrate.ai/v1/chat/completions'
+const LLM_MODEL = 'openai/gpt-oss-120b'
 const ALLOWED_ORIGINS = [
   'https://claracare101-prog.github.io',
   'http://localhost:5173',
   'http://127.0.0.1:5173',
 ]
 const CACHE_TTL_S = 300
+const MAX_TOKENS = 40
+const MAX_BODY_BYTES = 65536
+const LLM_TIMEOUT_MS = 25000
 
 interface Env {
   CG_API_KEY?: string
+  LLM_API_KEY?: string
 }
 
 function corsHeaders(req: Request): Record<string, string> {
@@ -20,8 +39,8 @@ function corsHeaders(req: Request): Record<string, string> {
   const allow = ALLOWED_ORIGINS.includes(origin) ? origin : ALLOWED_ORIGINS[0]
   return {
     'Access-Control-Allow-Origin': allow,
-    'Access-Control-Allow-Methods': 'GET, OPTIONS',
-    'Access-Control-Allow-Headers': 'Accept',
+    'Access-Control-Allow-Methods': 'GET, POST, OPTIONS',
+    'Access-Control-Allow-Headers': 'Accept, Content-Type',
     'Vary': 'Origin',
   }
 }
@@ -37,17 +56,305 @@ function isSolanaAddress(a: string): boolean {
   return /^[1-9A-HJ-NP-Za-km-z]{32,44}$/.test(a)
 }
 
+// ---------------------------------------------------------------------------
+// AI Analyst
+// ---------------------------------------------------------------------------
+
+// One pool as the LLM sees it. All numbers come from the live GeckoTerminal
+// feed / token info the browser already holds — nothing is invented here.
+interface TokenSnapshot {
+  address: string
+  symbol: string
+  name: string
+  dex: string
+  ageMin: number
+  priceUsd: number | null
+  liqUsd: number | null
+  volH24: number | null
+  ch5: number | null
+  ch1: number | null
+  ch24: number | null
+  buysH24: number | null
+  sellsH24: number | null
+  // Quick risk (pool data only) — always present.
+  quickScore: number
+  quickBand: string
+  lpLockedPct: number | null
+  // Full 9-factor risk — present when the token detail was opened.
+  score?: number
+  band?: string
+  knownFactors?: number
+  inconclusive?: boolean
+  mint?: string
+  freeze?: string
+  honeypot?: string
+  top10Pct?: number | null
+  devPct?: number | null
+  gtScore?: number | null
+}
+
+interface AnalystFlag {
+  tokenAddress: string
+  symbol: string
+  severity: 'high' | 'medium' | 'low'
+  title: string
+  claim: string
+  evidence: Record<string, number | string>
+}
+
+interface AnalystResult {
+  brief: string
+  flags: AnalystFlag[]
+  caveats: string
+  model: string
+  generatedAt: number
+  tokensAnalyzed: number
+}
+
+// Evidence keys the LLM is allowed to cite, and how each maps back onto a
+// snapshot field. Anything outside this list is dropped — the LLM cannot
+// support a claim with a number it was never given.
+const EVIDENCE_FIELDS: Record<string, (t: TokenSnapshot) => number | string | null | undefined> = {
+  ageMin: (t) => t.ageMin,
+  priceUsd: (t) => t.priceUsd,
+  liqUsd: (t) => t.liqUsd,
+  volH24: (t) => t.volH24,
+  ch5: (t) => t.ch5,
+  ch1: (t) => t.ch1,
+  ch24: (t) => t.ch24,
+  buysH24: (t) => t.buysH24,
+  sellsH24: (t) => t.sellsH24,
+  quickScore: (t) => t.quickScore,
+  lpLockedPct: (t) => t.lpLockedPct,
+  score: (t) => t.score,
+  top10Pct: (t) => t.top10Pct,
+  devPct: (t) => t.devPct,
+  gtScore: (t) => t.gtScore,
+  mint: (t) => t.mint,
+  freeze: (t) => t.freeze,
+  honeypot: (t) => t.honeypot,
+}
+
+function numbersClose(a: number, b: number): boolean {
+  if (!Number.isFinite(a) || !Number.isFinite(b)) return false
+  if (a === b) return true
+  const tol = Math.max(Math.abs(a) * 0.05, 0.01)
+  return Math.abs(a - b) <= tol
+}
+
+function validSnapshot(v: unknown): v is TokenSnapshot {
+  if (typeof v !== 'object' || v === null) return false
+  const t = v as Record<string, unknown>
+  if (typeof t.address !== 'string' || !isSolanaAddress(t.address)) return false
+  if (typeof t.symbol !== 'string' || t.symbol.length > 32) return false
+  if (typeof t.name !== 'string' || t.name.length > 64) return false
+  if (typeof t.dex !== 'string' || t.dex.length > 32) return false
+  if (typeof t.ageMin !== 'number' || !Number.isFinite(t.ageMin) || t.ageMin < 0) return false
+  if (typeof t.quickScore !== 'number' || !Number.isFinite(t.quickScore)) return false
+  if (typeof t.quickBand !== 'string' || t.quickBand.length > 16) return false
+  for (const k of ['priceUsd', 'liqUsd', 'volH24', 'ch5', 'ch1', 'ch24', 'buysH24', 'sellsH24', 'lpLockedPct']) {
+    const n = t[k]
+    if (n !== null && n !== undefined && (typeof n !== 'number' || !Number.isFinite(n))) return false
+  }
+  return true
+}
+
+const ANALYST_SYSTEM = [
+  'You are the research analyst inside Tailwatch, a live scanner for brand-new Solana tokens.',
+  'You are given a JSON array of the newest pools with their live market numbers and transparent risk factors.',
+  'Write a short research brief (2-4 short paragraphs) about this cohort: what stands out, where the risk concentrates, and what a careful reader should watch. Then list anomaly flags for individual tokens.',
+  'RULES — every one of these is binding:',
+  '1. Only use numbers that appear in the input. Never invent a price, percentage, address, or factor value. If a value is null in the input, say it is unknown — do not guess.',
+  '2. Every flag MUST cite evidence as key/value pairs using ONLY these keys: ageMin, priceUsd, liqUsd, volH24, ch5, ch1, ch24, buysH24, sellsH24, quickScore, lpLockedPct, score, top10Pct, devPct, gtScore, mint, freeze, honeypot. The evidence values must be copied EXACTLY from the input token.',
+  '3. Flag only genuine anomalies visible in the data (for example: LP mostly unlocked + high holder concentration + large dev bag on the same token; a violent 5-minute pump on almost no liquidity; volume far above the cohort while risk is High; mint or freeze still active on a minutes-old token). Do not flag a token just for being new or small.',
+  '4. Severity: high = two or more red factors coincide on one token; medium = one strong red factor plus unusual market action; low = worth watching, single weak signal.',
+  '5. The brief must name the cohort size and the data window, and must end with one sentence stating what the brief does NOT prove (a low score is not safety; a flag is not a verdict).',
+  '6. Reply with JSON ONLY, no markdown, no extra text, matching this shape exactly:',
+  '{"brief": "...", "flags": [{"tokenAddress": "...", "symbol": "...", "severity": "high|medium|low", "title": "...", "claim": "...", "evidence": {"lpLockedPct": 0, "top10Pct": 100}}], "caveats": "..."}',
+  '7. At most 8 flags. If nothing is anomalous, return an empty flags array and say so in the brief.',
+].join('\n')
+
+// 5-min in-memory cache keyed by a hash of the request payload, so
+// re-clicking the same cohort does not burn another LLM call.
+const analystCache = new Map<string, { at: number; data: AnalystResult }>()
+
+async function sha256Hex(s: string): Promise<string> {
+  const buf = await crypto.subtle.digest('SHA-256', new TextEncoder().encode(s))
+  return [...new Uint8Array(buf)].map((b) => b.toString(16).padStart(2, '0')).join('')
+}
+
+function validateAnalystOutput(raw: unknown, snapshots: Map<string, TokenSnapshot>): AnalystResult | null {
+  if (typeof raw !== 'object' || raw === null) return null
+  const o = raw as Record<string, unknown>
+  if (typeof o.brief !== 'string' || o.brief.trim().length < 40 || o.brief.length > 3000) return null
+  if (typeof o.caveats !== 'string' || o.caveats.length > 600) return null
+  if (!Array.isArray(o.flags)) return null
+  const flags: AnalystFlag[] = []
+  for (const f of o.flags.slice(0, 8)) {
+    if (typeof f !== 'object' || f === null) continue
+    const fo = f as Record<string, unknown>
+    if (typeof fo.tokenAddress !== 'string') continue
+    const snap = snapshots.get(fo.tokenAddress)
+    if (!snap) continue // flag references a token that was not in the input
+    if (typeof fo.symbol !== 'string' || typeof fo.title !== 'string' || typeof fo.claim !== 'string') continue
+    if (fo.title.length > 120 || fo.claim.length > 500) continue
+    if (fo.severity !== 'high' && fo.severity !== 'medium' && fo.severity !== 'low') continue
+    if (typeof fo.evidence !== 'object' || fo.evidence === null) continue
+    // Evidence grounding: keep only entries whose key is allowed AND whose
+    // value matches the input snapshot. A flag with no surviving evidence
+    // is dropped — an unverifiable claim never reaches the UI.
+    const evidence: Record<string, number | string> = {}
+    for (const [k, v] of Object.entries(fo.evidence as Record<string, unknown>)) {
+      const getter = EVIDENCE_FIELDS[k]
+      if (!getter) continue
+      const actual = getter(snap)
+      if (actual === null || actual === undefined) continue
+      if (typeof v === 'number' && typeof actual === 'number' && numbersClose(v, actual)) {
+        evidence[k] = v
+      } else if (typeof v === 'string' && typeof actual === 'string' && v === actual) {
+        evidence[k] = v
+      }
+    }
+    if (Object.keys(evidence).length === 0) continue
+    flags.push({
+      tokenAddress: snap.address,
+      symbol: snap.symbol,
+      severity: fo.severity,
+      title: fo.title,
+      claim: fo.claim,
+      evidence,
+    })
+  }
+  return {
+    brief: o.brief.trim(),
+    flags,
+    caveats: o.caveats.trim(),
+    model: LLM_MODEL,
+    generatedAt: Date.now(),
+    tokensAnalyzed: snapshots.size,
+  }
+}
+
+async function handleAnalyst(req: Request, env: Env): Promise<Response> {
+  if (!env.LLM_API_KEY) {
+    return json(req, 503, { error: 'ai analyst not configured' })
+  }
+  const len = Number(req.headers.get('content-length') ?? '0')
+  if (len > MAX_BODY_BYTES) {
+    return json(req, 413, { error: 'payload too large' })
+  }
+  let body: unknown
+  try {
+    body = await req.json()
+  } catch {
+    return json(req, 400, { error: 'invalid json' })
+  }
+  if (typeof body !== 'object' || body === null || !Array.isArray((body as Record<string, unknown>).tokens)) {
+    return json(req, 400, { error: 'tokens array required' })
+  }
+  const rawTokens = (body as Record<string, unknown>).tokens as unknown[]
+  if (rawTokens.length < 1 || rawTokens.length > MAX_TOKENS) {
+    return json(req, 400, { error: `tokens must be 1-${MAX_TOKENS}` })
+  }
+  const snapshots = new Map<string, TokenSnapshot>()
+  for (const t of rawTokens) {
+    if (!validSnapshot(t)) return json(req, 400, { error: 'invalid token snapshot' })
+    snapshots.set(t.address, t)
+  }
+  const payloadText = JSON.stringify([...snapshots.values()])
+  const key = await sha256Hex(payloadText)
+  const cached = analystCache.get(key)
+  if (cached && Date.now() - cached.at < CACHE_TTL_S * 1000) {
+    return json(req, 200, cached.data)
+  }
+
+  // One LLM call; on a bad/empty reply, one repair attempt with the same data.
+  let lastErr = ''
+  for (let attempt = 0; attempt < 2; attempt++) {
+    const userContent =
+      attempt === 0
+        ? `Cohort: ${snapshots.size} newest Solana pools (live data, ${new Date().toISOString()}).\n${payloadText}`
+        : `Your previous reply was not valid JSON in the required shape. Reply again with JSON ONLY in exactly this shape: {"brief": "...", "flags": [{"tokenAddress": "...", "symbol": "...", "severity": "high|medium|low", "title": "...", "claim": "...", "evidence": {...}}], "caveats": "..."}. Same cohort:\n${payloadText}`
+    let res: Response
+    try {
+      res = await fetch(LLM_BASE, {
+        method: 'POST',
+        headers: {
+          'Content-Type': 'application/json',
+          Authorization: `Bearer ${env.LLM_API_KEY}`,
+        },
+        body: JSON.stringify({
+          model: LLM_MODEL,
+          temperature: 0.2,
+          max_tokens: 4000,
+          messages: [
+            { role: 'system', content: ANALYST_SYSTEM },
+            { role: 'user', content: userContent },
+          ],
+        }),
+        signal: AbortSignal.timeout(LLM_TIMEOUT_MS),
+      })
+    } catch (e) {
+      lastErr = e instanceof Error ? e.message : 'llm request failed'
+      continue
+    }
+    if (!res.ok) {
+      lastErr = `llm ${res.status}`
+      if (res.status === 429) break // allowance exhausted — retrying will not help
+      await new Promise((r) => setTimeout(r, 2000))
+      continue
+    }
+    let data: unknown
+    try {
+      data = await res.json()
+    } catch {
+      lastErr = 'llm bad json'
+      continue
+    }
+    const content = (data as { choices?: Array<{ message?: { content?: string } }> })?.choices?.[0]?.message?.content
+    if (typeof content !== 'string' || content.trim().length === 0) {
+      lastErr = 'llm empty reply'
+      continue
+    }
+    // Strip a possible code fence; the model was told JSON-only, but be safe.
+    const cleaned = content.trim().replace(/^```(?:json)?\s*/i, '').replace(/\s*```$/, '')
+    let parsed: unknown
+    try {
+      parsed = JSON.parse(cleaned)
+    } catch {
+      lastErr = 'analyst output not json'
+      continue
+    }
+    const validated = validateAnalystOutput(parsed, snapshots)
+    if (!validated) {
+      lastErr = 'analyst output failed validation'
+      continue
+    }
+    analystCache.set(key, { at: Date.now(), data: validated })
+    return json(req, 200, validated)
+  }
+  return json(req, 502, { error: `ai analyst unavailable: ${lastErr}` })
+}
+
 export default {
   async fetch(req: Request, env: Env): Promise<Response> {
     const url = new URL(req.url)
     if (req.method === 'OPTIONS') {
       return new Response(null, { status: 204, headers: corsHeaders(req) })
     }
+    if (url.pathname === '/analyst') {
+      if (req.method !== 'POST') return json(req, 405, { error: 'method not allowed' })
+      return handleAnalyst(req, env)
+    }
     if (req.method !== 'GET') {
       return json(req, 405, { error: 'method not allowed' })
     }
     if (url.pathname === '/health') {
-      return json(req, 200, { ok: true, analyst: Boolean(env.CG_API_KEY) })
+      return json(req, 200, {
+        ok: true,
+        analyst: Boolean(env.CG_API_KEY),
+        llm: Boolean(env.LLM_API_KEY),
+      })
     }
     if (!env.CG_API_KEY) {
       return json(req, 503, { error: 'analyst proxy not configured' })

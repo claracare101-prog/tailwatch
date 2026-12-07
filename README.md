@@ -195,6 +195,29 @@ separation is the score's best validation so far, and the collapse
 non-separation is its sharpest limit. Total pools scored across all
 runs: **478** (60 + 146 + 150 + 122).
 
+## AI Analyst — the LLM reads the live feed (NEW, 7 Dec 2026, built for SLAY HACKS 2026)
+
+New tab **AI Analyst ✦** + a per-token **"Ask the AI Analyst"** button in the detail panel.
+
+- **What it does.** A real language model (`openai/gpt-oss-120b`, Runcrate free tier, $0)
+  reads the live data the app already holds — the 30 newest pools (price, liquidity,
+  volume, price moves, quick risk) for the cohort brief, or one token's full 9-factor
+  score for the per-token brief — and writes a research brief plus anomaly flags.
+- **How it runs.** The browser sends a compact snapshot to the Tailwatch proxy Worker
+  (`POST /analyst`, `tailwatch/worker/worker.ts`); the Worker calls the LLM server-side
+  with the Runcrate key held as a Worker secret. **No LLM key ever reaches the browser.**
+- **Verifiable, not a black box.** The model must answer in strict JSON and every flag
+  must cite evidence (exact values copied from the input snapshot, from a fixed key list).
+  The Worker drops any flag whose evidence does not match the snapshot, and the app
+  re-checks every surviving flag a second time against the exact data the model was
+  given — each flag carries a "✓ evidence verified against live data" badge, or is
+  labelled "could not verify — data moved on". A flag is a reason to look closer, not a
+  verdict; a token with no flag is not safe. The brief always ends with what it does
+  NOT prove.
+- **Honest failure.** If the LLM call fails or times out, the UI says so — no brief is
+  ever faked in its place. If the proxy URL was not set at build time, the tab says the
+  Analyst is not configured instead of pretending to work.
+
 ## Screenshots
 
 Live data, captured headless from the production build (3 Dec 2026):
@@ -291,6 +314,9 @@ liquidity, age, max 33); the detail panel shows the full 9-factor score.
 
 ## Features
 
+- **AI Analyst** — a real LLM (openai/gpt-oss-120b via the Tailwatch proxy Worker, key
+  server-side) reads the live feed and writes a verifiable research brief + anomaly
+  flags; per-token briefs in the detail panel. See "AI Analyst" above.
 - **Live feed** — newest Solana pools first, auto-refresh 30s; name/symbol,
   age, price, liquidity, 24h volume, 5m/1h change, quick-risk badge; search,
   min-liquidity / min-volume / risk-band filters, sort (newest, volume,

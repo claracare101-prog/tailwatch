@@ -54,6 +54,29 @@ const num = (v: string | null | undefined): number | null => {
   return Number.isFinite(n) ? n : null
 }
 
+// ---------------------------------------------------------------------------
+// Quick risk (feed only): from pool attributes alone — LP lock, liquidity,
+// age. Max 33 points. It is labelled "Quick" everywhere it appears, and the
+// detail panel replaces it with the full 9-factor score once token info
+// loads. Never presented as the full score.
+// ---------------------------------------------------------------------------
+export function quickRisk(pool: Pool): { score: number; band: 'Low' | 'Moderate' | 'High' | 'Extreme' } {
+  let s = 0
+  const a = pool.attributes
+  const locked = a.locked_liquidity_percentage === null ? null : Number(a.locked_liquidity_percentage)
+  if (locked !== null && locked < 50) s += 15
+  else if (locked !== null && locked < 90) s += 8
+  const liq = a.reserve_in_usd === null ? null : Number(a.reserve_in_usd)
+  if (liq !== null && liq < 1_000) s += 12
+  else if (liq !== null && liq < 10_000) s += 10
+  else if (liq !== null && liq < 50_000) s += 5
+  const ageMin = (Date.now() - new Date(a.pool_created_at).getTime()) / 60_000
+  if (ageMin < 60) s += 6
+  else if (ageMin < 24 * 60) s += 3
+  const band = s >= 25 ? 'Extreme' : s >= 17 ? 'High' : s >= 9 ? 'Moderate' : 'Low'
+  return { score: s, band }
+}
+
 export function computeRisk(pool: Pool, info: TokenInfoAttrs | null): RiskScore {
   const factors: RiskFactor[] = []
   const a = pool.attributes

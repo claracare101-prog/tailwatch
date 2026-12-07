@@ -11,33 +11,12 @@ import { fmtAge, fmtPct, fmtPrice, fmtUsd, shortAddr } from './lib/format'
 import { loadAlerts, loadLastWallet, loadWatchlist, saveAlerts, saveLastWallet, saveWatchlist, type AlertEvent, type WatchedToken } from './lib/store'
 import { connectWallet, detectWallet, disconnectWallet, getProvider } from './lib/wallet'
 import { TokenDetail } from './components/TokenDetail'
+import { AiAnalyst } from './components/AiAnalyst'
 import { RiskBadge } from './components/RiskPanel'
+import { quickRisk } from './lib/risk'
 
-type Tab = 'feed' | 'watchlist' | 'how'
+type Tab = 'feed' | 'watchlist' | 'how' | 'analyst'
 type SortKey = 'newest' | 'volume' | 'liquidity' | 'change1h'
-
-// ---------------------------------------------------------------------------
-// Quick risk (feed only): from pool attributes alone — LP lock, liquidity,
-// age. Max 33 points. It is labelled "Quick" everywhere it appears, and the
-// detail panel replaces it with the full 9-factor score once token info
-// loads. Never presented as the full score.
-// ---------------------------------------------------------------------------
-function quickRisk(pool: Pool): { score: number; band: 'Low' | 'Moderate' | 'High' | 'Extreme' } {
-  let s = 0
-  const a = pool.attributes
-  const locked = a.locked_liquidity_percentage === null ? null : Number(a.locked_liquidity_percentage)
-  if (locked !== null && locked < 50) s += 15
-  else if (locked !== null && locked < 90) s += 8
-  const liq = a.reserve_in_usd === null ? null : Number(a.reserve_in_usd)
-  if (liq !== null && liq < 1_000) s += 12
-  else if (liq !== null && liq < 10_000) s += 10
-  else if (liq !== null && liq < 50_000) s += 5
-  const ageMin = (Date.now() - new Date(a.pool_created_at).getTime()) / 60_000
-  if (ageMin < 60) s += 6
-  else if (ageMin < 24 * 60) s += 3
-  const band = s >= 25 ? 'Extreme' : s >= 17 ? 'High' : s >= 9 ? 'Moderate' : 'Low'
-  return { score: s, band }
-}
 
 const POLL_MS = 30_000
 
@@ -410,6 +389,7 @@ export default function App() {
           {(
             [
               ['feed', 'Live feed'],
+              ['analyst', 'AI Analyst ✦'],
               ['watchlist', `Watchlist (${watchlist.length})`],
               ['how', 'How the score works'],
             ] as [Tab, string][]
@@ -481,6 +461,19 @@ export default function App() {
 
       <main className="mx-auto max-w-7xl px-4 py-4">
         {tab === 'how' && <HowItWorks />}
+        {tab === 'analyst' && (
+          <AiAnalyst
+            pools={pools}
+            tokens={tokens}
+            onOpenToken={(addr) => {
+              const p = pools.find((x) => baseTokenAddress(x) === addr)
+              if (p) {
+                setSelected(p.attributes.address)
+                setTab('feed')
+              }
+            }}
+          />
+        )}
         {tab === 'watchlist' && (
           <WatchlistTab
             watchlist={watchlist}
