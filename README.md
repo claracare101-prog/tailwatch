@@ -208,15 +208,20 @@ New tab **AI Analyst ✦** + a per-token **"Ask the AI Analyst"** button in the 
   with the Runcrate key held as a Worker secret. **No LLM key ever reaches the browser.**
 - **Verifiable, not a black box.** The model must answer in strict JSON and every flag
   must cite evidence (exact values copied from the input snapshot, from a fixed key list).
-  The Worker drops any flag whose evidence does not match the snapshot, and the app
-  re-checks every surviving flag a second time against the exact data the model was
-  given — each flag carries a "✓ evidence verified against live data" badge, or is
-  labelled "could not verify — data moved on". A flag is a reason to look closer, not a
-  verdict; a token with no flag is not safe. The brief always ends with what it does
-  NOT prove.
+  The Worker drops any flag whose evidence does not match the snapshot (numbers are
+  compared with a purely relative 5% tolerance — no absolute floor, so a claimed $0.009
+  can never "match" an actual $0.00000001), and drops any flag left with fewer than two
+  surviving evidence fields. The app re-checks every surviving flag a second time
+  against the exact data the model was given — each flag carries a "✓ cited values match
+  the data sent" badge, or is labelled "could not verify — data moved on". The badge
+  means the cited VALUES match, not that the model's reasoning is verified — the brief
+  prose is not mechanically checked, and the copy says so. A flag is a reason to look
+  closer, not a verdict; a token with no flag is not safe. The brief always ends with
+  what it does NOT prove.
 - **Honest failure.** If the LLM call fails or times out, the UI says so — no brief is
-  ever faked in its place. If the proxy URL was not set at build time, the tab says the
-  Analyst is not configured instead of pretending to work.
+  ever faked in its place. If the primary model is rate-limited, the Worker tries a
+  second free-tier model once before giving up. If the proxy URL was not set at build
+  time, the tab says the Analyst is not configured instead of pretending to work.
 
 ## Screenshots
 

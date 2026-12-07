@@ -162,7 +162,10 @@ export function verifyFlag(flag: AnalystFlag, snapshot: TokenSnapshot): boolean 
     if (actual === null || actual === undefined) return false
     if (typeof v === 'number' && typeof actual === 'number') {
       if (!Number.isFinite(actual)) return false
-      const tol = Math.max(Math.abs(actual) * 0.05, 0.01)
+      // Purely RELATIVE tolerance (5%) with a negligible epsilon floor —
+      // same fix as the Worker (7 Dec): an absolute $0.01 floor would
+      // accept a claimed $0.009 as "matching" an actual $0.00000001.
+      const tol = Math.max(Math.abs(actual) * 0.05, 1e-12)
       if (Math.abs(v - actual) > tol) return false
     } else if (v !== actual) {
       return false

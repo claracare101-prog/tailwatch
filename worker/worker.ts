@@ -19,6 +19,10 @@
 const PRO = 'https://pro-api.coingecko.com/api/v3/onchain'
 const LLM_BASE = 'https://api.runcrate.ai/v1/chat/completions'
 const LLM_MODEL = 'openai/gpt-oss-120b'
+// Fallback if the primary model is rate-limited / overloaded (429/529):
+// same free tier, same provider, no extra key. A 429 on the primary no
+// longer kills the feature outright — the fallback gets one attempt.
+const LLM_FALLBACK_MODEL = 'zai-org/GLM-5.3-Flash'
 const ALLOWED_ORIGINS = [
   'https://claracare101-prog.github.io',
   'http://localhost:5173',
@@ -138,7 +142,12 @@ const EVIDENCE_FIELDS: Record<string, (t: TokenSnapshot) => number | string | nu
 function numbersClose(a: number, b: number): boolean {
   if (!Number.isFinite(a) || !Number.isFinite(b)) return false
   if (a === b) return true
-  const tol = Math.max(Math.abs(a) * 0.05, 0.01)
+  // Purely RELATIVE tolerance (5%) with a negligible epsilon floor.
+  // An absolute floor (the old code used $0.01) is WRONG here: new-token
+  // prices live at 1e-7..1e-10, so a $0.01 floor would accept a claimed
+  // $0.009 as "matching" an actual $0.00000001 — a verification hole the
+  // blind jury caught by execution (7 Dec). Never reintroduce it.
+  const tol = Math.max(Math.abs(a) * 0.05, 1e-12)
   return Math.abs(a - b) <= tol
 }
 
@@ -183,7 +192,7 @@ async function sha256Hex(s: string): Promise<string> {
   return [...new Uint8Array(buf)].map((b) => b.toString(16).padStart(2, '0')).join('')
 }
 
-function validateAnalystOutput(raw: unknown, snapshots: Map<string, TokenSnapshot>): AnalystResult | null {
+function validateAnalystOutput(raw: unknown, snapshots: Map<string, TokenSnapshot>, modelUsed: string): AnalystResult | null {
   if (typeof raw !== 'object' || raw === null) return null
   const o = raw as Record<string, unknown>
   if (typeof o.brief !== 'string' || o.brief.trim().length < 40 || o.brief.length > 3000) return null
@@ -201,8 +210,11 @@ function validateAnalystOutput(raw: unknown, snapshots: Map<string, TokenSnapsho
     if (fo.severity !== 'high' && fo.severity !== 'medium' && fo.severity !== 'low') continue
     if (typeof fo.evidence !== 'object' || fo.evidence === null) continue
     // Evidence grounding: keep only entries whose key is allowed AND whose
-    // value matches the input snapshot. A flag with no surviving evidence
-    // is dropped — an unverifiable claim never reaches the UI.
+    // value matches the input snapshot. A flag with fewer than TWO surviving
+    // evidence entries is dropped — a claim that rests on a single number
+    // (or on numbers that were all wrong) is not allowed to survive just
+    // because one field happened to match. An unverifiable claim never
+    // reaches the UI.
     const evidence: Record<string, number | string> = {}
     for (const [k, v] of Object.entries(fo.evidence as Record<string, unknown>)) {
       const getter = EVIDENCE_FIELDS[k]
@@ -215,7 +227,7 @@ function validateAnalystOutput(raw: unknown, snapshots: Map<string, TokenSnapsho
         evidence[k] = v
       }
     }
-    if (Object.keys(evidence).length === 0) continue
+    if (Object.keys(evidence).length < 2) continue
     flags.push({
       tokenAddress: snap.address,
       symbol: snap.symbol,
@@ -229,7 +241,7 @@ function validateAnalystOutput(raw: unknown, snapshots: Map<string, TokenSnapsho
     brief: o.brief.trim(),
     flags,
     caveats: o.caveats.trim(),
-    model: LLM_MODEL,
+    model: modelUsed,
     generatedAt: Date.now(),
     tokensAnalyzed: snapshots.size,
   }
@@ -268,70 +280,74 @@ async function handleAnalyst(req: Request, env: Env): Promise<Response> {
     return json(req, 200, cached.data)
   }
 
-  // One LLM call; on a bad/empty reply, one repair attempt with the same data.
+  // One LLM call per model, primary then fallback; on a bad/empty reply,
+  // one repair attempt with the same data on the same model. A 429 on the
+  // primary moves to the fallback instead of failing outright.
   let lastErr = ''
-  for (let attempt = 0; attempt < 2; attempt++) {
-    const userContent =
-      attempt === 0
-        ? `Cohort: ${snapshots.size} newest Solana pools (live data, ${new Date().toISOString()}).\n${payloadText}`
-        : `Your previous reply was not valid JSON in the required shape. Reply again with JSON ONLY in exactly this shape: {"brief": "...", "flags": [{"tokenAddress": "...", "symbol": "...", "severity": "high|medium|low", "title": "...", "claim": "...", "evidence": {...}}], "caveats": "..."}. Same cohort:\n${payloadText}`
-    let res: Response
-    try {
-      res = await fetch(LLM_BASE, {
-        method: 'POST',
-        headers: {
-          'Content-Type': 'application/json',
-          Authorization: `Bearer ${env.LLM_API_KEY}`,
-        },
-        body: JSON.stringify({
-          model: LLM_MODEL,
-          temperature: 0.2,
-          max_tokens: 4000,
-          messages: [
-            { role: 'system', content: ANALYST_SYSTEM },
-            { role: 'user', content: userContent },
-          ],
-        }),
-        signal: AbortSignal.timeout(LLM_TIMEOUT_MS),
-      })
-    } catch (e) {
-      lastErr = e instanceof Error ? e.message : 'llm request failed'
-      continue
+  for (const model of [LLM_MODEL, LLM_FALLBACK_MODEL]) {
+    for (let attempt = 0; attempt < 2; attempt++) {
+      const userContent =
+        attempt === 0
+          ? `Cohort: ${snapshots.size} newest Solana pools (live data, ${new Date().toISOString()}).\n${payloadText}`
+          : `Your previous reply was not valid JSON in the required shape. Reply again with JSON ONLY in exactly this shape: {"brief": "...", "flags": [{"tokenAddress": "...", "symbol": "...", "severity": "high|medium|low", "title": "...", "claim": "...", "evidence": {...}}], "caveats": "..."}. Same cohort:\n${payloadText}`
+      let res: Response
+      try {
+        res = await fetch(LLM_BASE, {
+          method: 'POST',
+          headers: {
+            'Content-Type': 'application/json',
+            Authorization: `Bearer ${env.LLM_API_KEY}`,
+          },
+          body: JSON.stringify({
+            model,
+            temperature: 0.2,
+            max_tokens: 4000,
+            messages: [
+              { role: 'system', content: ANALYST_SYSTEM },
+              { role: 'user', content: userContent },
+            ],
+          }),
+          signal: AbortSignal.timeout(LLM_TIMEOUT_MS),
+        })
+      } catch (e) {
+        lastErr = e instanceof Error ? e.message : 'llm request failed'
+        continue
+      }
+      if (!res.ok) {
+        lastErr = `llm ${model} ${res.status}`
+        if (res.status === 429 || res.status >= 500) break // try the fallback model
+        await new Promise((r) => setTimeout(r, 2000))
+        continue
+      }
+      let data: unknown
+      try {
+        data = await res.json()
+      } catch {
+        lastErr = 'llm bad json'
+        continue
+      }
+      const content = (data as { choices?: Array<{ message?: { content?: string } }> })?.choices?.[0]?.message?.content
+      if (typeof content !== 'string' || content.trim().length === 0) {
+        lastErr = 'llm empty reply'
+        continue
+      }
+      // Strip a possible code fence; the model was told JSON-only, but be safe.
+      const cleaned = content.trim().replace(/^```(?:json)?\s*/i, '').replace(/\s*```$/, '')
+      let parsed: unknown
+      try {
+        parsed = JSON.parse(cleaned)
+      } catch {
+        lastErr = 'analyst output not json'
+        continue
+      }
+      const validated = validateAnalystOutput(parsed, snapshots, model)
+      if (!validated) {
+        lastErr = 'analyst output failed validation'
+        continue
+      }
+      analystCache.set(key, { at: Date.now(), data: validated })
+      return json(req, 200, validated)
     }
-    if (!res.ok) {
-      lastErr = `llm ${res.status}`
-      if (res.status === 429) break // allowance exhausted — retrying will not help
-      await new Promise((r) => setTimeout(r, 2000))
-      continue
-    }
-    let data: unknown
-    try {
-      data = await res.json()
-    } catch {
-      lastErr = 'llm bad json'
-      continue
-    }
-    const content = (data as { choices?: Array<{ message?: { content?: string } }> })?.choices?.[0]?.message?.content
-    if (typeof content !== 'string' || content.trim().length === 0) {
-      lastErr = 'llm empty reply'
-      continue
-    }
-    // Strip a possible code fence; the model was told JSON-only, but be safe.
-    const cleaned = content.trim().replace(/^```(?:json)?\s*/i, '').replace(/\s*```$/, '')
-    let parsed: unknown
-    try {
-      parsed = JSON.parse(cleaned)
-    } catch {
-      lastErr = 'analyst output not json'
-      continue
-    }
-    const validated = validateAnalystOutput(parsed, snapshots)
-    if (!validated) {
-      lastErr = 'analyst output failed validation'
-      continue
-    }
-    analystCache.set(key, { at: Date.now(), data: validated })
-    return json(req, 200, validated)
   }
   return json(req, 502, { error: `ai analyst unavailable: ${lastErr}` })
 }
@@ -399,3 +415,8 @@ export default {
     return out
   },
 }
+
+// Named exports for unit-testing the validator in Node (the default export
+// is the fetch handler). The shipped bundle includes them; they are never
+// called from the Worker itself.
+export { numbersClose, validateAnalystOutput }

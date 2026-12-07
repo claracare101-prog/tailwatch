@@ -68,7 +68,7 @@ export function AnalystResultView({
                   <span className="ml-auto text-[11px]">
                     {verified ? (
                       <span className="rounded bg-emerald-500/15 px-1.5 py-0.5 font-semibold text-emerald-300">
-                        ✓ evidence verified against live data
+                        ✓ cited values match the data sent
                       </span>
                     ) : (
                       <span className="rounded bg-amber-500/15 px-1.5 py-0.5 font-semibold text-amber-300">
@@ -106,10 +106,10 @@ export function AnalystResultView({
       </p>
       <p className="text-[11px] text-dim">
         Written by {result.model} (Runcrate free tier) from the live numbers above — the model
-        key stays server-side in the Tailwatch proxy and never reaches your browser. Every flag
-        cites the exact values it is based on; the app re-checks those values against the data
-        the model was given. A flag is a reason to look closer, not a verdict — and a token with
-        no flag is not safe.
+        key stays server-side in the Tailwatch proxy and never reaches your browser. The check
+        verifies the cited VALUES against the data the model was given — it does not verify
+        the model's reasoning in the brief text. A flag is a reason to look closer, not a
+        verdict — and a token with no flag is not safe.
       </p>
     </div>
   )

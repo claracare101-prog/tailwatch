@@ -25,6 +25,12 @@ export default function App() {
   const [pools, setPools] = useState<Pool[]>([])
   const [tokens, setTokens] = useState<Map<string, IncludedToken>>(new Map())
   const [selected, setSelected] = useState<string | null>(null)
+  // Last-seen snapshot of the selected pool. The feed refreshes every 30s
+  // and a token can age out of the newest 40 — without this, the detail
+  // panel would vanish mid-read (caught by the SLAY video re-record, 7 Dec).
+  // The snapshot keeps the panel open on slightly stale pool data; the
+  // detail's own token info and chart still load live by address.
+  const [selectedPoolSnap, setSelectedPoolSnap] = useState<Pool | null>(null)
   const [loading, setLoading] = useState(true)
   const [feedError, setFeedError] = useState('')
   const [lastUpdated, setLastUpdated] = useState<number | null>(null)
@@ -283,7 +289,20 @@ export default function App() {
     return [...list].sort(by)
   }, [pools, tokens, search, minLiq, minVol, bandFilter, sort])
 
-  const selectedPool = selected ? pools.find((p) => p.attributes.address === selected) ?? null : null
+  // Keep the selected pool's snapshot fresh while it is in the feed, so the
+  // detail panel survives the token ageing out of the newest 40.
+  useEffect(() => {
+    if (!selected) {
+      setSelectedPoolSnap(null)
+      return
+    }
+    const p = pools.find((x) => x.attributes.address === selected)
+    if (p) setSelectedPoolSnap(p)
+  }, [selected, pools])
+
+  const selectedPool = selected
+    ? pools.find((p) => p.attributes.address === selected) ?? selectedPoolSnap
+    : null
   const selectedToken = selectedPool ? tokens.get(baseTokenAddress(selectedPool)) ?? null : null
   const watchedSelected = selectedPool
     ? watchlist.find((w) => w.tokenAddress === baseTokenAddress(selectedPool)) ?? null
