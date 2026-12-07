@@ -211,7 +211,10 @@ New tab **AI Analyst ✦** + a per-token **"Ask the AI Analyst"** button in the 
   The Worker drops any flag whose evidence does not match the snapshot (numbers are
   compared with a purely relative 5% tolerance — no absolute floor, so a claimed $0.009
   can never "match" an actual $0.00000001), and drops any flag left with fewer than two
-  surviving evidence fields. The app re-checks every surviving flag a second time
+  surviving evidence fields. It also checks the numbers in the flag's own prose: every
+  number in the title/claim must match a cited evidence value (timeframe constants like
+  "5-minute" exempt) — so a claim of "11k volume" is dropped when the evidence says
+  volume is $1,082. The app re-checks every surviving flag a second time
   against the exact data the model was given — each flag carries a "✓ cited values match
   the data sent" badge, or is labelled "could not verify — data moved on". The badge
   means the cited VALUES match, not that the model's reasoning is verified — the brief

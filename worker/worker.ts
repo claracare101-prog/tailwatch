@@ -175,6 +175,7 @@ const ANALYST_SYSTEM = [
   'RULES — every one of these is binding:',
   '1. Only use numbers that appear in the input. Never invent a price, percentage, address, or factor value. If a value is null in the input, say it is unknown — do not guess.',
   '2. Every flag MUST cite evidence as key/value pairs using ONLY these keys: ageMin, priceUsd, liqUsd, volH24, ch5, ch1, ch24, buysH24, sellsH24, quickScore, lpLockedPct, score, top10Pct, devPct, gtScore, mint, freeze, honeypot. The evidence values must be copied EXACTLY from the input token.',
+  '2b. In the flag title and claim, use ONLY numbers that appear in that flag\'s evidence object, each labelled with what it is (for example "volume $1,082", "liquidity $11,933"). Never write a bare or rounded number that is not in the evidence — writing "11k volume" when the evidence says volume is $1,082 and liquidity is $11,933 is WRONG even though 11,933 appears somewhere in the input.',
   '3. Flag only genuine anomalies visible in the data (for example: LP mostly unlocked + high holder concentration + large dev bag on the same token; a violent 5-minute pump on almost no liquidity; volume far above the cohort while risk is High; mint or freeze still active on a minutes-old token). Do not flag a token just for being new or small.',
   '4. Severity: high = two or more red factors coincide on one token; medium = one strong red factor plus unusual market action; low = worth watching, single weak signal.',
   '5. The brief must name the cohort size and the data window, and must end with one sentence stating what the brief does NOT prove (a low score is not safety; a flag is not a verdict).',
@@ -190,6 +191,40 @@ const analystCache = new Map<string, { at: number; data: AnalystResult }>()
 async function sha256Hex(s: string): Promise<string> {
   const buf = await crypto.subtle.digest('SHA-256', new TextEncoder().encode(s))
   return [...new Uint8Array(buf)].map((b) => b.toString(16).padStart(2, '0')).join('')
+}
+
+// Numbers that may appear in a flag's title/claim without matching an
+// evidence value: timeframe and counting constants ("5-minute", "24h",
+// "top 10", "30 pools"). Everything else must match an evidence value.
+const CLAIM_NUMBER_ALLOWLIST = new Set([0, 1, 2, 3, 4, 5, 6, 7, 8, 10, 12, 15, 20, 24, 30, 60, 100])
+
+// Extract the numbers from a claim/title ("$11k" -> 11000, "1,082" -> 1082,
+// "5-minute" -> 5). Returns them as plain numbers.
+export function claimNumbers(text: string): number[] {
+  const out: number[] = []
+  const re = /\$?\s*(\d[\d,]*\.?\d*)\s*([kKmM])?\b/g
+  let m: RegExpExecArray | null
+  while ((m = re.exec(text)) !== null) {
+    let n = Number(m[1].replace(/,/g, ''))
+    if (!Number.isFinite(n)) continue
+    if (m[2]) n *= m[2].toLowerCase() === 'k' ? 1_000 : 1_000_000
+    out.push(n)
+  }
+  return out
+}
+
+// A flag's prose must not contain a number that matches nothing it cited:
+// that is how a wrong claim ("11k volume" when volume is $1,082 and
+// liquidity is $11,933) slips past value-matching. Numbers in the
+// allowlist (timeframes, counts) are exempt.
+function claimNumbersGrounded(title: string, claim: string, evidence: Record<string, number | string>): boolean {
+  const values = Object.values(evidence).filter((v): v is number => typeof v === 'number')
+  for (const n of claimNumbers(`${title} ${claim}`)) {
+    if (CLAIM_NUMBER_ALLOWLIST.has(n)) continue
+    if (values.some((v) => numbersClose(n, v) || numbersClose(Math.abs(n), Math.abs(v)))) continue
+    return false
+  }
+  return true
 }
 
 function validateAnalystOutput(raw: unknown, snapshots: Map<string, TokenSnapshot>, modelUsed: string): AnalystResult | null {
@@ -228,6 +263,11 @@ function validateAnalystOutput(raw: unknown, snapshots: Map<string, TokenSnapsho
       }
     }
     if (Object.keys(evidence).length < 2) continue
+    // Prose check: every number in the title/claim must be grounded in the
+    // cited evidence (or be a timeframe/count constant). A claim that says
+    // "11k volume" while the evidence says volume $1,082 is dropped even
+    // though every cited VALUE matches — the claim itself was wrong.
+    if (!claimNumbersGrounded(fo.title, fo.claim, evidence)) continue
     flags.push({
       tokenAddress: snap.address,
       symbol: snap.symbol,
