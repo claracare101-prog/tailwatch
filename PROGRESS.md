@@ -374,3 +374,99 @@ tetap menunggu parent/Japrax (fix #1, bukan tugas ini).
 ## 4 Des 04:41 WIB — Video v3 PUBLIK (browser task, Env 1)
 - Upload YouTube Studio (Clara Care): demo-video-v3-narrated.mp4 (2:01) → **https://youtu.be/9SfcSMOzpaY** — Unlisted dulu, verifikasi putar (0:01/2:00, tampilan app Tailwatch) + Studio "Pemeriksaan selesai. Tidak ditemukan masalah." (tanpa masalah hak cipta), lalu diubah ke Publik. v2 (Hs4649f7BE8) TIDAK dihapus/diganti.
 - README.md: link demo diganti v2 → v3 (2:01). R9 masih tertahan di Worker (token Cloudflare menunggu login Japrax di kartu Secure Vault, task c9135b25) — cek Phantom sudah lolos 6/6 dari VM dengan alamat connect-only asli (04:09).
+
+## 4 Des ~09:02 WIB — WORKER LIVE + DEPLOY ULANG + JURI R9
+
+### Worker deploy — SELESAI + TERVERIFIKASI LIVE ✅
+- **Token Cloudflare TERHUBUNG + terverifikasi aktif** (konektor `custom.cloudflare`, `cf.py verify`: status active, account `4c14221bc13cab055141681c8c1f018e`). Token dibuat Japrax sendiri di browser HP (template Edit Cloudflare Workers) + dimasukkan via form aman.
+- **Upload:** `worker.ts` di-bundle esbuild → `/tmp/tailwatch-worker.js` (2,9 kB, ESM, default export) → multipart PUT `/accounts/{id}/workers/scripts/tailwatch-cg-proxy` (metadata `main_module: worker.js`, `compatibility_date: 2026-12-01`) → success, `has_modules: true`, deployment `8de76d68`.
+- **Secret:** `CG_API_KEY` di-set via PUT secrets (`type: secret_text`, success) — nilai dibaca transient in-process dari `~/workspace/solana-longtail/.env`, tidak pernah ditulis/dicetak.
+- **Subdomain:** account belum punya → PUT `/workers/subdomain` `{"subdomain":"claracare101"}` (success). Route workers.dev TIDAK aktif otomatis sesudah upload API (GET /health sempat 404 error 1042) → POST `/workers/scripts/tailwatch-cg-proxy/subdomain` `{"enabled":true}` (PUT di path ini 405) → enabled.
+- **Worker URL:** https://tailwatch-cg-proxy.claracare101.workers.dev — `/health` 200 `{"ok":true,"analyst":true}`; `/top-holders?address=So11111111111111111111111111111111111111112&holders=5` 200 data Pro asli (WSOL top holder 30,2938% LP); `/new-pools?page=1` 200 pool segar (created 01:58:28Z).
+- **Rebuild + redeploy app:** `VITE_ANALYST_PROXY=<worker URL> npm run build` bersih (47 modules, bundle baru `index-C1uA_uLv.js`); `deploy.sh` push gh-pages `0affbdf..a138a1f`, Pages run success 01:59:11Z. **Live terverifikasi:** HTML serve bundle baru `index-C1uA_uLv.js` (sempat cache lama ~30 dtk) + bundle live mengandung proxy URL dan string panel "Top holders · live (Analyst)".
+- **Konektor:** `custom.cloudflare/CONNECTOR.md` ditulis ulang dari template → operasi terverifikasi (verify, get, upload multipart, putjson secrets + subdomain, postjson enable route) + gotcha 404/405/1042. `cf.py` diperluas (perintah `upload`, `putjson`, `postjson`, py_compile OK).
+
+### JURI ULANG R9 — 4 Des ~09:02 WIB — GAGAL vs bar 9,0 (rata-rata 8,75)
+
+Bar prinsip #46: **9,0**, kedua juri harus lolos.
+
+#### Skor koordinator (anchor, rubrik Long Tail, yardstick R5–R8 konsisten) — 46,5/50 = 9,3/10 ✅
+Bukti dipakai: Worker live terverifikasi sendiri sesi ini (health + 2 rute data asli); live bundle baru berisi proxy URL + panel Analyst; video v3 publik (youtu.be/9SfcSMOzpaY, README sudah link v3); deploy.sh terverifikasi 2x; Pages run success 01:59Z; cek wallet live 6/6 (memory 2026-12-04, mock-Phantom + alamat connect-only asli, live feed 37 rows, 0 error).
+- **Usefulness 9/10** — NAIK dari 8 (R8). Gap data token segar (holders null) kini TERTUTUP: top-holders live di app via proxy. Cap 9 tercapai (R8) — skor tetap tidak prediktif return 24h (Spearman ~0 s.d. −0,28), itu batasnya.
+- **CoinGecko data at work 10/10** — NAIK dari 9 (R8). Fitur Analyst LIVE di app (bukan cuma kode): Worker + secret + 2 rute Pro terverifikasi + panel live di TokenDetail, key tidak pernah ke browser, fallback keyless jalan. Cap 10 tercapai.
+- **Execution 9,5/10** — NAIK dari 9 (R8). deploy.sh diperbaiki + terverifikasi end-to-end 2x, build bersih, Pages hijau, live terverifikasi. Bukan 10: CI repo belum hijau — file ci.yml ada tapi TIDAK bisa di-push (token gh tanpa scope `workflow`, blokir lama).
+- **Solana integration 9/10** — TETAP (R8). RPC "Verified on-chain ✓" + wallet read-only + mock 20/21 + cek wallet live 6/6 (alamat asli, 0 error). Bukan 10: injeksi Phantom ASLI tetap belum terverifikasi — cek 6/6 memakai mock-Phantom (teknik Ronde 5b), BUKAN ekstensi Phantom asli; pipeline content-script Chromium VM mati (Ronde 1+2) dan cek HP sekali ketuk belum jalan. Gap yang sama dengan R8 → skor yang sama.
+- **Design and demo 9/10** — NAIK dari 8 (R8). Video v3 publik 2:01, cerita insight + closing bersih, Studio tanpa masalah hak cipta, README link v3. Bukan 10: catatan polish R9 (ruang hitam paruh bawah watchlist di t=100 dtk) masih ada.
+
+**TOTAL koordinator: 46,5/50 = 9,3/10 — LOLOS bar 9,0.**
+
+#### Skor Groq (gpt-oss-120b, second opinion, 1 call) — 41/50 = 8,2/10 ❌
+- Usefulness 8, CoinGecko 9, Execution 8, Solana 7, Design 9 — **TOTAL 41/50 = 8,2/10**.
+- Fix #1 Groq: push CI workflow + pastikan injeksi Phantom andal.
+- **CATATAN INKONSISTENSI Groq (dicatat, bukan diabaikan):** TURUN 9,0 → 8,2 padahal semua bukti membaik (Worker live, video v3 publik, deploy terverifikasi) — pola volatilitas Groq yang sama seperti R6/R8. (1) CoinGecko ditahan 9 walau fitur Analyst kini LIVE — yang di R8 disebut syarat 10. (2) Solana 7 dengan alasan "no signing/transaction capability demonstrated" — menuntut signing, padahal read-only tanpa signature adalah DESAIN app yang benar (ditulis di PROGRESS + R8); fix R8 Groq sendiri hanya minta VERIFIKASI connect, bukan signing. (3) Execution 8 (dari 9) semata karena CI belum di-push — padahal blokirnya scope token, bukan kode app. Yardstick koordinator tetap konsisten (8,6 → 9,3, +0,7 untuk 3 perbaikan nyata).
+
+#### Verdict vs bar 9,0 — GAGAL
+- Rata-rata dua juri: (9,3 + 8,2) / 2 = **8,75 < 9,0**. Koordinator lolos, Groq tidak — aturan "kedua juri harus lolos" tidak terpenuhi.
+- **TIDAK submit/resubmit Devpost.** Gate #40 tetap berlaku.
+- **Fix yang menggerakkan skor:** (1) CI — push `.github/workflows/ci.yml` butuh token gh scope `workflow` (re-auth gh di browser = langkah parent/user); itu menjawab Execution Groq + menutup Execution koordinator ke 10. (2) Cek Phantom HP sekali ketuk (HP asli + Phantom asli) — itu menjawab fix #1 Groq dan menggerakkan Solana koordinator 9→10. Keduanya di luar VM.
+
+## 7 Des 2026 ~07:00–08:00 WIB — AI ANALYST (SLAY HACKS 2026, koordinator build)
+
+Target: SLAY HACKS Grand Prize $2.000, submit 8 Des 05:00 WIB (bar menang:
+`~/workspace/slay-hacks-2026/BAR-MENANG.md`). Lapisan AI baru dibangun hari
+ini, di dalam jendela hackathon — fondasi Tailwatch Nov–Des 2026, AI Analyst
+7 Des 2026. TIDAK ada submit Devpost dari VM (parent yang submit).
+
+### Yang dibangun
+- **Worker `POST /analyst`** (`worker/worker.ts`): LLM openai/gpt-oss-120b
+  (Runcrate free tier, $0) membaca snapshot 30 pool live → brief riset +
+  flag anomali (JSON-only, maks 8 flag). Kunci LLM sebagai Worker secret
+  `LLM_API_KEY` (dibaca transient dari `.env` Runcrate mode-600, tidak
+  pernah ditulis/dicetak); kunci tidak pernah ke browser. Validasi evidence
+  di Worker: flag yang tokennya tidak ada di input atau evidence-nya tidak
+  cocok dengan snapshot DIBUANG. Cache 5 mnt per hash payload, timeout 25 dtk,
+  batas 40 token / 64 KB. CORS: POST + Content-Type ditambahkan; origin
+  Pages + localhost:5173 diizinkan.
+- **Klien** (`src/lib/aiAnalyst.ts`, `src/components/AiAnalyst.tsx`,
+  `src/components/AnalystResult.tsx`): tab baru "AI Analyst ✦" (statistik
+  kohort + tombol Generate + hasil) + brief per-token di TokenDetail
+  (snapshot + 9 faktor penuh). App memverifikasi ulang tiap flag terhadap
+  snapshot yang dikirim sebelum render (badge "✓ evidence verified against
+  live data" / "⚠ could not verify"). `quickRisk` pindah dari App.tsx ke
+  `src/lib/risk.ts` (dipakai feed + Analyst). Aditif: feed, watchlist, skor,
+  Worker rute lama tidak berubah.
+- **Deploy Worker:** bundle esbuild 12,4 kB → upload cf.py (deployment
+  d6a13c86, modified 00:08:07Z); secret LLM_API_KEY di-set via skrip
+  in-process (`/tmp/set-llm-secret.py`, nilai tidak pernah lewat argv/log);
+  `/health` kini `{ok, analyst:true, llm:true}`. Rute lama terverifikasi
+  tetap jalan (`/top-holders` WSOL 200).
+
+### Verifikasi (bukti primer)
+- Worker lokal vs Runcrate asli: 200 dalam 9,4 dtk; brief + 4 flag;
+  **cek evidence independen: ALL MATCH**.
+- Live Worker via curl (kohort 10 pool asli): 200; brief + 3 flag terverifikasi.
+- Build: `tsc + vite` bersih, bundle baru `index-D9raK5jD.js` (389 kB).
+- Headless (Patchright, pola forward-proxy 18083 + --ignore-cert-errors):
+  LOKAL PASS (feed 40, brief 10,1 dtk, verified badge, brief per-token,
+  0 console error, 0 failed request) dan LIVE PASS dari Pages (feed 40,
+  brief 30,1 dtk, verified badge, brief per-token, 0/0). Satu ronde gagal
+  dulu karena CORS: preview jalan di port 4173 (tidak ada di allowlist) —
+  pindah ke 5173 (sudah di allowlist) lalu PASS. Ini artefak uji, bukan bug app.
+- Commit main `33cc353`; gh-pages `9eef8f8` ("LIVE VERIFIED" attempt 1);
+  live bundle terkonfirmasi `index-D9raK5jD.js`.
+- Screenshot baru (live hari ini): `docs/screenshots/analyst-brief.jpg`,
+  `analyst-token.jpg`, `feed.jpg`, `risk-panel.jpg`; README diperbarui
+  (bagian AI Analyst + tabel screenshot).
+
+### Sisa hari ini (paralel, subagent)
+- Video demo SLAY 2–4 mnt bernarasi (Piper, pola v3) — subagent.
+- Paket submit Devpost (`~/workspace/slay-hacks-2026/DEVPOST.md`) — subagent.
+- Juri (koordinator self-jury + Xingchi blind via Codex CLI) sesudah keduanya
+  kembali; submit oleh parent. Upload video YouTube = parent.
+
+### Catatan infra (di luar build, dicatat untuk parent)
+- Forwarder 18081 MATI (tidak ada yang listen; unit systemd
+  egress-forwarder.service tidak ditemukan). Chromium headless harus lewat
+  forward-proxy.py 18083. Xingchi `/v1/chat/completions` dimatikan provider
+  (pakai `/v1/responses` via Codex/OpenCode). Groq helper butuh forwarder
+  18081 → fallback juri Groq tidak jalan langsung saat ini; fallback = Runcrate.

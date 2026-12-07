@@ -226,6 +226,10 @@ Live data, captured headless from the production build (3 Dec 2026):
 | --- | --- |
 | ![Live feed](docs/screenshots/feed.jpg) | ![Price chart](docs/screenshots/chart.jpg) |
 
+| AI Analyst — cohort brief + verified flags | AI Analyst — per-token brief |
+| --- | --- |
+| ![AI Analyst brief](docs/screenshots/analyst-brief.jpg) | ![AI Analyst per-token](docs/screenshots/analyst-token.jpg) |
+
 | Risk panel (9 factors + confidence) | On-chain check |
 | --- | --- |
 | ![Risk panel](docs/screenshots/risk-panel.jpg) | ![On-chain check](docs/screenshots/onchain.jpg) |
