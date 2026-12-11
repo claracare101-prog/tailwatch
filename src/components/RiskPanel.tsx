@@ -57,6 +57,22 @@ export function RiskPanel({ risk }: { risk: RiskScore }) {
           </div>
         </div>
       </div>
+      {(() => {
+        const missing = risk.factors.filter(
+          (f) => f.status === 'unknown' && (f.id === 'holders' || f.id === 'lp'),
+        )
+        if (missing.length === 0) return null
+        const headroom = missing.reduce((s, f) => s + f.maxPoints, 0)
+        return (
+          <p className="mt-3 rounded-lg border border-amber-500/40 bg-amber-500/10 px-3 py-2 text-xs leading-relaxed text-amber-200">
+            Confidence gate: {missing.map((f) => f.label).join(' + ')} data missing — treat{' '}
+            <span className="font-mono font-semibold">{risk.score}</span> as a floor, not a
+            verdict. If the missing evidence lands badly this score can rise by up to{' '}
+            <span className="font-mono font-semibold">+{headroom}</span> points (to{' '}
+            {Math.min(100, risk.score + headroom)}).
+          </p>
+        )
+      })()}
       <div className="mt-3 h-2 overflow-hidden rounded-full bg-line">
         <div className={`h-full rounded-full ${barColor}`} style={{ width: `${pct}%` }} />
       </div>
