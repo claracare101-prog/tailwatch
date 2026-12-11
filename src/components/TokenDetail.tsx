@@ -1,6 +1,7 @@
 import { useEffect, useState } from 'react'
 import { baseTokenAddress, dexName, fetchTokenInfo, type IncludedToken, type Pool, type TokenInfoAttrs } from '../lib/gecko'
 import { computeRisk } from '../lib/risk'
+import { holderOverlay } from '../lib/holderOverlay'
 import { fetchMintAuthorities, type MintAuthorities } from '../lib/solana'
 import { fmtAge, fmtPct, fmtPrice, fmtUsd, shortAddr } from '../lib/format'
 import { fetchTopHolders, type TopHoldersResult } from '../lib/analyst'
@@ -299,6 +300,38 @@ export function TokenDetail({ pool, token, watched, onToggleWatch, onSaveAlert, 
               </div>
             ))}
           </div>
+          {(() => {
+            const ov = holderOverlay(risk, topHolders.top10Pct)
+            if (!ov) return null
+            return (
+              <p className="mt-2 rounded-lg border border-line bg-panel2 px-3 py-2 text-sm text-txt">
+                Holder evidence in the score:{' '}
+                <span className="font-mono font-semibold">
+                  {ov.top10Pct.toFixed(1)}% → +{ov.points} pts
+                </span>{' '}
+                ({ov.label}).{' '}
+                {ov.fillsUnknown ? (
+                  <>
+                    The published distribution is not out yet, so the base score{' '}
+                    <span className="font-mono font-semibold">{ov.baseScore}</span> counted this
+                    factor as unknown; with live holder data included the score is{' '}
+                    <span className="font-mono font-semibold">
+                      {ov.adjustedScore} ({ov.adjustedBand})
+                    </span>
+                    .
+                  </>
+                ) : (
+                  <>
+                    Score with holder concentration included:{' '}
+                    <span className="font-mono font-semibold">
+                      {ov.adjustedScore} ({ov.adjustedBand})
+                    </span>
+                    .
+                  </>
+                )}
+              </p>
+            )
+          })()}
           <p className="mt-2 text-[11px] leading-relaxed text-dim">
             Live top-holders via the CoinGecko Analyst plan through the Tailwatch proxy — the API
             key stays server-side and never reaches your browser. Minutes-old tokens usually have
