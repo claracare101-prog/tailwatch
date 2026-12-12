@@ -33,7 +33,7 @@ export function AgedSlice({
   const [slice, setSlice] = useState<Slice | null>(null)
   const [error, setError] = useState('')
   const [loading, setLoading] = useState(true)
-  const [aliveOnly, setAliveOnly] = useState(true)
+  const [aliveOnly, setAliveOnly] = useState(false)
   const [reload, setReload] = useState(0)
 
   useEffect(() => {
@@ -63,9 +63,15 @@ export function AgedSlice({
     const list = slice.pools.filter(
       (p) => !aliveOnly || Number(p.attributes.volume_usd.h1 ?? 0) > 0,
     )
-    return [...list].sort(
-      (x, y) => Number(y.attributes.reserve_in_usd ?? 0) - Number(x.attributes.reserve_in_usd ?? 0),
-    )
+    // Survivors first (traded in the last hour), then deepest liquidity.
+    // At 24h the survivor count is often zero — that emptiness is the
+    // finding, so the full slice stays visible by default.
+    return [...list].sort((x, y) => {
+      const ax = Number(x.attributes.volume_usd.h1 ?? 0) > 0 ? 1 : 0
+      const ay = Number(y.attributes.volume_usd.h1 ?? 0) > 0 ? 1 : 0
+      if (ax !== ay) return ay - ax
+      return Number(y.attributes.reserve_in_usd ?? 0) - Number(x.attributes.reserve_in_usd ?? 0)
+    })
   }, [slice, aliveOnly])
 
   const alive = slice
@@ -171,6 +177,9 @@ export function AgedSlice({
                   </div>
                   <div className="font-mono text-[11px] text-dim">
                     {fmtAge(a.pool_created_at)} old · {dexName(p)} · {shortAddr(baseTokenAddress(p))}
+                    {Number(a.volume_usd.h1 ?? 0) > 0 && (
+                      <span className="text-emerald-300"> · traded last hour</span>
+                    )}
                   </div>
                 </div>
                 <div className="shrink-0 text-right">
