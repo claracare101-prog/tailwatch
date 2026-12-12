@@ -309,9 +309,12 @@ shown, not a black box.
 
 ## Data — CoinGecko API, keyless
 
-All data comes from the keyless GeckoTerminal API (`api.geckoterminal.com`).
-**No API key exists anywhere in this repo** — by design; a leaked key is a
-disqualification.
+The live feed, risk fields, chart and alerts come from the keyless
+GeckoTerminal API (`api.geckoterminal.com`). Two features need the CoinGecko
+Analyst plan — live top-holders and the aged 24–72h slice — and those go
+through a small proxy Worker that holds the key server-side; the browser
+only ever sees the Worker URL. **No API key exists anywhere in this repo**
+— by design; a leaked key is a disqualification.
 
 | Need | Endpoint |
 | --- | --- |
@@ -320,6 +323,8 @@ disqualification.
 | Risk fields | `GET /networks/solana/tokens/{address}/info` (mint/freeze authority, honeypot, dev holding, holder distribution, gt_score, launchpad) |
 | Chart | `GET /networks/solana/pools/{address}/ohlcv/{minute,hour,day}` — verified keyless |
 | Alert poll | `GET /networks/solana/tokens/multi/{up to 30 addresses}` — one batched call per 30s poll |
+| Aged 24–72h slice | Worker `GET /new-pools?page=N` → Analyst `new_pools` pages ~3,000–9,000 (keyless stops at page 10); the app probes pages and scales by actual pool age, so the slice lands on target as launch rates drift |
+| Live top-holders | Worker `GET /top-holders?address=` → Analyst `top_holders` |
 
 Rate budget: ~30 req/min assumed. All calls go through a single queue in
 `src/lib/gecko.ts` (≥ 2s apart); token info is cached 5 min per address.
@@ -356,6 +361,11 @@ liquidity, age, max 33); the detail panel shows the full 9-factor score.
 - **AI Analyst** — a real LLM (openai/gpt-oss-120b via the Tailwatch proxy Worker, key
   server-side) reads the live feed and writes a verifiable research brief + anomaly
   flags; per-token briefs in the detail panel. See "AI Analyst" above.
+- **Aged 24–72h** — pools a day to three days old, paged in through the
+  Analyst proxy (the keyless feed only reaches the newest minutes). Shows
+  how many of the slice traded in the last hour, filters to survivors,
+  same quick score as the feed, one-click watch. If the proxy is down the
+  tab says so and the rest of the app keeps working keyless.
 - **Live feed** — newest Solana pools first, auto-refresh 30s; name/symbol,
   age, price, liquidity, 24h volume, 5m/1h change, quick-risk badge; search,
   min-liquidity / min-volume / risk-band filters, sort (newest, volume,

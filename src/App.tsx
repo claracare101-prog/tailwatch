@@ -12,10 +12,11 @@ import { loadAlerts, loadLastWallet, loadWatchlist, saveAlerts, saveLastWallet, 
 import { connectWallet, detectWallet, disconnectWallet, getProvider } from './lib/wallet'
 import { TokenDetail } from './components/TokenDetail'
 import { AiAnalyst } from './components/AiAnalyst'
+import { AgedSlice } from './components/AgedSlice'
 import { RiskBadge } from './components/RiskPanel'
 import { quickRisk } from './lib/risk'
 
-type Tab = 'feed' | 'watchlist' | 'how' | 'analyst'
+type Tab = 'feed' | 'aged' | 'watchlist' | 'how' | 'analyst'
 type SortKey = 'newest' | 'volume' | 'liquidity' | 'change1h'
 
 const POLL_MS = 30_000
@@ -408,6 +409,7 @@ export default function App() {
           {(
             [
               ['feed', 'Live feed'],
+              ['aged', 'Aged 24–72h'],
               ['analyst', 'AI Analyst ✦'],
               ['watchlist', `Watchlist (${watchlist.length})`],
               ['how', 'How the score works'],
@@ -500,7 +502,10 @@ export default function App() {
             wallet={wallet}
             livePrices={livePrices}
             pools={pools}
+            tokens={tokens}
             notifState={notifState}
+            onToggleWatch={toggleWatch}
+            onGoFeed={() => setTab('feed')}
             onEnableNotifications={enableNotifications}
             onRemove={(addr) => setWatchlist((prev) => prev.filter((w) => w.tokenAddress !== addr))}
             onOpen={(addr) => {
@@ -511,6 +516,46 @@ export default function App() {
               }
             }}
           />
+        )}
+        {tab === 'aged' && (
+          <div className="grid gap-4 lg:grid-cols-[minmax(0,1fr)_minmax(0,1.1fr)]">
+            <AgedSlice
+              watchedAddrs={new Set(watchlist.map((w) => w.tokenAddress))}
+              selectedAddr={selected}
+              onOpen={(pool) => {
+                setSelectedPoolSnap(pool)
+                setSelected(pool.attributes.address)
+              }}
+              onToggleWatch={toggleWatch}
+              onTokens={(incoming) =>
+                setTokens((prev) => new Map([...prev, ...incoming]))
+              }
+            />
+            <section className="lg:sticky lg:top-[118px] lg:max-h-[calc(100vh-140px)] lg:self-start lg:overflow-y-auto lg:pr-1">
+              {selectedPool ? (
+                <TokenDetail
+                  pool={selectedPool}
+                  token={selectedToken}
+                  watched={watchedSelected}
+                  onToggleWatch={toggleWatch}
+                  onSaveAlert={saveAlert}
+                  onClose={() => setSelected(null)}
+                />
+              ) : (
+                <div className="rounded-xl border border-dashed border-line2 bg-panel p-6 text-center">
+                  <div className="text-2xl">◉</div>
+                  <p className="mt-2 font-semibold text-txt">Survivors, not launches</p>
+                  <p className="mx-auto mt-1 max-w-sm text-sm text-mut">
+                    Pick a pool that is still trading a day later to see its
+                    full 9-factor score, holder concentration and chart. A
+                    pool can survive a day and still be a bad idea — the
+                    detail panel shows why either way.
+                  </p>
+                  <p className="mt-3 text-[11px] text-dim">Data by CoinGecko API</p>
+                </div>
+              )}
+            </section>
+          </div>
         )}
         {tab === 'feed' && (
           <div className="grid gap-4 lg:grid-cols-[minmax(0,1fr)_minmax(0,1.1fr)]">
@@ -724,22 +769,52 @@ function WatchlistTab({
   wallet,
   livePrices,
   pools,
+  tokens,
   notifState,
   onEnableNotifications,
   onRemove,
   onOpen,
+  onToggleWatch,
+  onGoFeed,
 }: {
   watchlist: WatchedToken[]
   alerts: AlertEvent[]
   wallet: string | null
   livePrices: Map<string, { price: number | null; vol24: number | null }>
   pools: Pool[]
+  tokens: Map<string, IncludedToken>
   notifState: string
   onEnableNotifications: () => void
   onRemove: (addr: string) => void
   onOpen: (addr: string) => void
+  onToggleWatch: (pool: Pool, token: IncludedToken | null) => void
+  onGoFeed: () => void
 }) {
+  const armed = watchlist.reduce(
+    (n, w) =>
+      n +
+      (w.alertPriceAbove != null ? 1 : 0) +
+      (w.alertPriceBelow != null ? 1 : 0) +
+      (w.alertVolumeH24Above != null ? 1 : 0),
+    0,
+  )
+  const lastAlert = alerts[0] ?? null
+  // When the list is short the page used to end in a big empty half. Fill
+  // it with the only thing that belongs there: the strongest pools in the
+  // live feed right now, one click from being watched.
+  const suggestions =
+    watchlist.length <= 3
+      ? [...pools]
+          .filter((p) => !watchlist.some((w) => w.tokenAddress === baseTokenAddress(p)))
+          .sort(
+            (x, y) =>
+              Number(y.attributes.reserve_in_usd ?? 0) -
+              Number(x.attributes.reserve_in_usd ?? 0),
+          )
+          .slice(0, 5)
+      : []
   return (
+    <div className="space-y-4">
     <div className="grid gap-4 lg:grid-cols-2">
       <section className="rounded-xl border border-line bg-panel p-4">
         <div className="flex items-center justify-between gap-2">
@@ -853,6 +928,96 @@ function WatchlistTab({
         </div>
         <p className="mt-3 text-[11px] text-dim">Data by CoinGecko API</p>
       </section>
+    </div>
+
+    <section className="rounded-xl border border-line bg-panel p-4">
+      <h2 className="font-bold text-txt">How alerts actually work here</h2>
+      <div className="mt-3 grid gap-3 text-sm text-mut sm:grid-cols-3">
+        <div className="rounded-lg border border-line bg-panel2 p-3">
+          <div className="font-mono text-xs font-bold text-lime">1 · Set a line</div>
+          <p className="mt-1">
+            Open any watched token and set a price above, a price below, or a
+            24h-volume line. {armed > 0
+              ? `You have ${armed} line${armed === 1 ? '' : 's'} set right now.`
+              : 'None of your tokens has a line set yet — without one, nothing can fire.'}
+          </p>
+        </div>
+        <div className="rounded-lg border border-line bg-panel2 p-3">
+          <div className="font-mono text-xs font-bold text-lime">2 · We check every 30s</div>
+          <p className="mt-1">
+            While this tab is open, one batched CoinGecko call re-prices your
+            whole list. Close the tab and checking stops — there is no server
+            watching for you, and we would rather say that plainly.
+          </p>
+        </div>
+        <div className="rounded-lg border border-line bg-panel2 p-3">
+          <div className="font-mono text-xs font-bold text-lime">3 · One ping per crossing</div>
+          <p className="mt-1">
+            Crossing a line fires once{notifState === 'granted' ? ', as a banner and a browser notification' : ' as a banner here'}
+            , then re-arms only after the price moves back across.{' '}
+            {lastAlert
+              ? `Last one: ${lastAlert.message} (${new Date(lastAlert.at).toLocaleString()}).`
+              : 'Nothing has fired yet.'}
+          </p>
+        </div>
+      </div>
+    </section>
+
+    {watchlist.length <= 3 && (
+      <section className="rounded-xl border border-line bg-panel p-4">
+        <div className="flex flex-wrap items-baseline justify-between gap-2">
+          <h2 className="font-bold text-txt">Deepest liquidity in the feed right now</h2>
+          <button onClick={onGoFeed} className="text-xs font-semibold text-lime hover:underline">
+            Open the live feed →
+          </button>
+        </div>
+        <p className="mt-1 text-xs text-mut">
+          {watchlist.length === 0
+            ? 'Your list is empty, so start here: these are the new pools with the most money actually in them. Watch one, set a line, and the alerts above have something to do.'
+            : 'Room for a few more. Same idea — most liquidity first, quick score attached, one click to watch.'}
+        </p>
+        {suggestions.length === 0 && (
+          <p className="mt-3 rounded-lg border border-dashed border-line2 p-4 text-center text-sm text-mut">
+            The feed has not loaded yet — give it a few seconds, or open the
+            live feed and pick from there.
+          </p>
+        )}
+        <div className="mt-3 space-y-2">
+          {suggestions.map((p) => {
+            const t = tokens.get(baseTokenAddress(p)) ?? null
+            const a = p.attributes
+            const q = quickRisk(p)
+            return (
+              <div
+                key={a.address}
+                className="flex items-center gap-3 rounded-lg border border-line bg-panel2 p-3"
+              >
+                <button onClick={() => onOpen(baseTokenAddress(p))} className="min-w-0 flex-1 text-left">
+                  <div className="truncate text-sm font-bold text-txt">
+                    {t?.attributes.name ?? a.name.split(' / ')[0]}{' '}
+                    <span className="font-normal text-mut">{t?.attributes.symbol ?? ''}</span>
+                  </div>
+                  <div className="font-mono text-[11px] text-dim">
+                    {fmtAge(a.pool_created_at)} old · {dexName(p)} · Liq {fmtUsd(a.reserve_in_usd)} ·
+                    Vol {fmtUsd(a.volume_usd.h24)}
+                  </div>
+                </button>
+                <div className="shrink-0" title="Quick risk — pool data only. Open the token for the full 9-factor score.">
+                  <RiskBadge score={q.score} band={q.band} />
+                </div>
+                <button
+                  onClick={() => onToggleWatch(p, t)}
+                  className="shrink-0 rounded-lg border border-lime/60 bg-lime/10 px-3 py-1.5 text-xs font-semibold text-lime hover:bg-lime/20"
+                >
+                  ☆ Watch
+                </button>
+              </div>
+            )
+          })}
+        </div>
+        <p className="mt-3 text-[11px] text-dim">Data by CoinGecko API</p>
+      </section>
+    )}
     </div>
   )
 }
@@ -997,6 +1162,7 @@ function HowItWorks() {
         <h3 className="font-bold text-txt">Where the data comes from</h3>
         <ul className="mt-2 list-disc space-y-1 pl-5 text-sm text-mut">
           <li>Live feed: GeckoTerminal <code className="font-mono text-txt">new_pools</code> (Solana), pages 1–2, polled every 30s.</li>
+          <li>Aged 24–72h tab: the same <code className="font-mono text-txt">new_pools</code> endpoint thousands of pages deep (a day-old pool sits around page 3,000), reached through the Analyst proxy because the keyless plan stops at page 10. The app probes a page, reads its real age, and rescales — launch rates drift, so the page number is never hardcoded.</li>
           <li>Risk fields: GeckoTerminal pool detail + token info (mint/freeze authority, honeypot flag, dev holding, holder distribution, gt_score, LP lock, launchpad/graduation).</li>
           <li>Chart: GeckoTerminal OHLCV candles (minute / hour / day).</li>
           <li>Watchlist alerts: one batched <code className="font-mono text-txt">tokens/multi</code> call (up to 30 tokens) per 30s poll — no push, no server, in-tab only.</li>

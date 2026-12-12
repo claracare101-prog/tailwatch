@@ -425,8 +425,13 @@ export default {
       const n = Math.min(40, Math.max(1, Number(url.searchParams.get('holders') ?? '10') || 10))
       upstream = `${PRO}/networks/solana/tokens/${address}/top_holders?holders=${n}`
     } else if (url.pathname === '/new-pools') {
-      const page = Math.min(100, Math.max(1, Number(url.searchParams.get('page') ?? '1') || 1))
-      upstream = `${PRO}/networks/solana/new_pools?page=${page}`
+      // Deep pages are the point of this route: the keyless plan stops at
+      // page 10 (minutes old), while a 24h-old pool sits around page
+      // ~3,000 and a 72h-old one near ~9,000 at current launch rates
+      // (measured 12 Dec: page 100 ≈ 46 min old). The old cap of 100
+      // silently clamped every aged-slice request back to <1h pools.
+      const page = Math.min(10000, Math.max(1, Number(url.searchParams.get('page') ?? '1') || 1))
+      upstream = `${PRO}/networks/solana/new_pools?page=${page}&include=base_token`
     } else {
       return json(req, 404, { error: 'unknown route' })
     }
