@@ -24,14 +24,30 @@ export function fmtPrice(v: string | number | null | undefined): string {
   return `$${n.toFixed(4)}`
 }
 
-// Decimals needed to show `sigFigs` significant figures for a price.
-// $3.26e-11 -> 14 decimals (0.00000000003260); $2.08e-7 -> 10;
-// $2.46 -> 3; $72 -> 2. Capped at 15: below ~1e-12 the 4th significant
-// figure is noise, and axis labels stay readable.
-export function chartPrecision(ref: number, sigFigs = 4): number {
-  if (!Number.isFinite(ref) || ref <= 0) return 8
-  const decimals = Math.ceil(-Math.log10(ref)) + (sigFigs - 1)
-  return Math.max(2, Math.min(15, decimals))
+// --- Chart axis scaling -------------------------------------------------
+// lightweight-charts' built-in price formatter breaks at the precisions
+// sub-1e-6 tokens need: with precision 11 / minMove 1e-11 the axis for a
+// $2.62e-8 token rendered labels like 0.6000000000000 .. -0.6000... while
+// the candles sat invisible in the middle (live capture, 12 Dec 2026; the
+// same failure reproduces in isolation — visible range correct, every
+// tick label wrong). The fix is to never hand the library tiny numbers:
+// candles are multiplied by chartScale() so the median close lands in
+// [1, 10), and a custom formatter divides back and prints the real price
+// (exponential below $0.0001, e.g. 2.62e-8). Axis, crosshair and last-price
+// label all go through that formatter, at every price magnitude.
+export function chartScale(median: number): number {
+  if (!Number.isFinite(median) || median <= 0) return 1
+  return 10 ** -Math.floor(Math.log10(median))
+}
+
+export function formatChartPrice(original: number): string {
+  if (!Number.isFinite(original)) return ''
+  if (original === 0) return '0'
+  const a = Math.abs(original)
+  if (a < 0.0001) return original.toExponential(2)
+  if (a < 1) return original.toPrecision(4)
+  if (a < 1000) return original.toFixed(2)
+  return original.toLocaleString(undefined, { maximumFractionDigits: 2 })
 }
 
 export function fmtPct(v: string | number | null | undefined): string {

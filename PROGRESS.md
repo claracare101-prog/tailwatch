@@ -629,3 +629,64 @@ ini, di dalam jendela hackathon — fondasi Tailwatch Nov–Des 2026, AI Analyst
 - **Verdict: HOLD — kedua juri di bawah bar 9,0.** Perbaikan README
   menutup gate AI + kontradiksi deploy, tapi tidak menambah kapabilitas;
   tuas skor tetap verdict cohort 13 Des terpublikasi apa adanya.
+
+## 12 Des 2026 ~09:00–09:30 WIB — Dua bug live diperbaiki + terverifikasi live
+
+### BUG 1 — AI Analyst mati (18/18 "GLM-5.3-Flash 503")
+- **Akar:** chain lama = 2 model di SATU provider (Runcrate gpt-oss-120b →
+  GLM-5.3-Flash). Probe langsung 12 Des: semua model free Runcrate 503
+  "Free requests are off. Add credit…" — free tier provider dimatikan,
+  jadi fallback se-provider tidak pernah bisa menyelamatkan; `/health`
+  tetap `llm:true` karena cuma cek secret ada.
+- **Kandidat diuji langsung sebelum dipasang** (request brief JSON asli):
+  Vaaya `deepseek/deepseek-v4-flash:free` 200/4,5 dtk JSON valid;
+  Vaaya `openai/gpt-oss-120b:free` 200/16,6 dtk; EdgeOne
+  `@makers/deepseek-v4.1-flash` 200/8,4 dtk. TokenRouter + dl.new timeout
+  47 dtk → tidak dipasang.
+- **Fix (commit `69ef0d8`, push main):** chain 5 model / 3 provider
+  independen (Vaaya DS → Vaaya gpt-oss → EdgeOne DS → Runcrate gpt-oss →
+  Runcrate GLM, pasangan Runcrate terakhir kalau free tier buka lagi).
+  Retry sekali per model (transien 429/5xx/network/timeout diulang sekali;
+  JSON rusak dapat repair attempt; 4xx konfigurasi langsung pindah),
+  timeout per attempt 20 dtk, deadline chain 60 dtk, error akhir menyebut
+  SEMUA model yang gagal. Secret baru `VAAYA_API_KEY` + `EDGEONE_API_KEY`
+  di-set in-process dari `.env` mode-600 konektor (nilai tidak lewat
+  argv/log/repo). `/health` kini `{ok, analyst:true, llm:true,
+  llmProviders:5}`. Client timeout 45→75 dtk agar menampung jalan chain.
+  Copy UI/README tidak lagi mengklaim Runcrate; brief menyebut model yang
+  benar-benar menulis. Prompt: nama field bahasa manusia + angka prosa
+  dibulatkan (evidence tetap eksak).
+- **Tes mock lokal:** 503×2 → fallback 429 → sukses; semua 503 → error
+  menyebut 5 model; JSON rusak → repair sukses; 401 Vaaya → EdgeOne sukses.
+- **Verifikasi live:** Worker deploy cf.py (deployment `0f0c4eb0…`);
+  POST `/analyst` kohort 10 pool asli **200 dalam 9,2–9,3 dtk** (2×),
+  model `deepseek/deepseek-v4-flash:free (Vaaya)`, 4 lalu 8 flag,
+  **evidence dicek independen: ALL MATCH**. Headless live: brief kohort
+  render 8,5 dtk, badge verified, 8 flag; brief per-token render; banner
+  error tidak ada. Screenshot Analyst segar 12 Des mengganti shot 7 Des.
+
+### BUG 2 — Sumbu chart rusak harga mungil ($2.62e-8 → 0.6000…/−0.6000…)
+- **Akar (direproduksi terisolasi):** formatter bawaan lightweight-charts
+  pada precision ≥11 (yang dibutuhkan harga e-8: precision 11,
+  minMove 1e-11) mencetak label sumbu salah total (0.99999999995 /
+  ±0.6000000000000) padahal visible range + posisi candle benar. Adaptive
+  precision v3 tidak pernah benar untuk label; yang terlihat dulu garisnya.
+- **Fix:** candle diskalakan (median close dinormalisasi ke [1,10) via
+  `chartScale`) + formatter kustom membagi balik (`formatChartPrice`:
+  eksponensial < $0,0001). Sekalian: series lama dibuang saat ganti
+  timeframe (dulu menumpuk, autoscale mencakup dua dataset); container
+  chart tidak lagi `display:none` saat loading (chart lahir width 0);
+  data dibersihkan (OHLC finite >0, urut waktu, dedupe); filter outlier
+  simetris (low <1/100× median juga disembunyikan, hitungan ditampilkan);
+  autoscale dipad, range flat diperluas, sumbu tidak menyeberang ke negatif.
+- **Uji rentang (harness library asli):** 3,26e-11 / 1e-9 / 2,62e-8
+  (vary, flat 1 candle, wild tick) / 1e-4 / $1 / $100 — sumbu + label
+  benar semua (mis. 2,40e-8…3,00e-8; $100 → 85.00…115.00).
+- **Deploy:** rebuild `VITE_ANALYST_PROXY=https://tailwatch-cg-proxy.claracare101.workers.dev`
+  bersih (52 modules, bundle `index-Cz6-TXfA.js`), `deploy.sh` LIVE
+  VERIFIED, gh-pages `e03e8b8`; bundle live terkonfirmasi melayani
+  `index-Cz6-TXfA.js` + string fitur baru. Headless live: feed 40 pool,
+  chart token $3,68e-7 render sumbu eksponensial 0…2,00e-6, 0 page error
+  (console noise = 429 CORS GeckoTerminal dari egress bersama, pola lama
+  tercatat di README). Screenshot chart segar masuk tabel README
+  (`docs/screenshots/chart.jpg`).

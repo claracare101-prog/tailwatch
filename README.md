@@ -268,10 +268,10 @@ New tab **AI Analyst ✦** + a per-token **"Ask the AI Analyst"** button in the 
 
 ## Screenshots
 
-Live data, captured headless from the production site on 12 Dec 2026
-(the two AI Analyst shots are from 7 Dec 2026 — the brief model was
-returning 503s when the rest were re-captured, and a stale-but-real
-brief beats a fresh error banner):
+Live data, captured headless from the production site on 12 Dec 2026.
+The AI Analyst shots are fresh from the same day, after the provider
+chain fix described above (the 7 Dec shots they replace were kept only
+while the old single-provider chain was returning 503s):
 
 | Live feed — 40 newest pools, quick risk per row | Aged 24–72h — yesterday's pools, survivors first |
 | --- | --- |
@@ -281,13 +281,13 @@ brief beats a fresh error banner):
 | --- | --- |
 | ![Watchlist](docs/screenshots/watchlist.jpg) | ![Risk panel](docs/screenshots/risk-panel.jpg) |
 
-| AI Analyst — cohort brief + verified flags (7 Dec) | AI Analyst — per-token brief (7 Dec) |
+| AI Analyst — cohort brief + verified flags (12 Dec) | AI Analyst — per-token brief (12 Dec) |
 | --- | --- |
 | ![AI Analyst brief](docs/screenshots/analyst-brief.jpg) | ![AI Analyst per-token](docs/screenshots/analyst-token.jpg) |
 
-| On-chain check — mint/freeze read straight from the mint account |
-| --- |
-| ![On-chain check](docs/screenshots/onchain.jpg) |
+| Price chart — $3.68e-7 token, axis in exponential form | On-chain check — mint/freeze read straight from the mint account |
+| --- | --- |
+| ![Price chart, tiny-price token](docs/screenshots/chart.jpg) | ![On-chain check](docs/screenshots/onchain.jpg) |
 
 Demo video (2:01, v3): https://youtu.be/9SfcSMOzpaY
 
@@ -479,9 +479,13 @@ dependency, no signing, no transactions.
 - Alerts are in-tab only (no push without a push server); watchlist lives in one
   browser's localStorage.
 - Chart candles for a seconds-old token may be a single flat line — that is
-  the real data, not a bug. Wild high ticks (>100× the median close) are
-  hidden from the chart display only (count shown under the chart); the
-  underlying data is unchanged.
+  the real data, not a bug. Wild ticks (high >100× or low <1/100× the median
+  close) are hidden from the chart display only (count shown under the
+  chart); the underlying data is unchanged. Prices below $0.0001 are plotted
+  scaled (median close normalised into [1, 10)) with the axis formatted back
+  to exponential form — the chart library's built-in formatter at the
+  precision a $2.62e-8 token needs prints labels like 0.6000000000000,
+  which is how the axis broke live on 12 Dec 2026 before this fix.
 - The on-chain RPC check depends on public RPCs: if both are unreachable
   the panel says "RPC unavailable" instead of showing a badge it could not
   verify. In the sandbox, api.mainnet-beta.solana.com intermittently 403s
