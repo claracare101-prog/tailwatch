@@ -262,19 +262,26 @@ New tab **AI Analyst ✦** + a per-token **"Ask the AI Analyst"** button in the 
 
 ## Screenshots
 
-Live data, captured headless from the production build (3 Dec 2026):
+Live data, captured headless from the production site on 12 Dec 2026
+(the two AI Analyst shots are from 7 Dec 2026 — the brief model was
+returning 503s when the rest were re-captured, and a stale-but-real
+brief beats a fresh error banner):
 
-| Feed | Price chart |
+| Live feed — 40 newest pools, quick risk per row | Aged 24–72h — yesterday's pools, survivors first |
 | --- | --- |
-| ![Live feed](docs/screenshots/feed.jpg) | ![Price chart](docs/screenshots/chart.jpg) |
+| ![Live feed](docs/screenshots/feed.jpg) | ![Aged 24–72h tab](docs/screenshots/aged.jpg) |
 
-| AI Analyst — cohort brief + verified flags | AI Analyst — per-token brief |
+| Watchlist — 3 watched pools, alert history, how alerts work | Risk panel — 9 factors, confidence gate, unknowns shown as unknown |
+| --- | --- |
+| ![Watchlist](docs/screenshots/watchlist.jpg) | ![Risk panel](docs/screenshots/risk-panel.jpg) |
+
+| AI Analyst — cohort brief + verified flags (7 Dec) | AI Analyst — per-token brief (7 Dec) |
 | --- | --- |
 | ![AI Analyst brief](docs/screenshots/analyst-brief.jpg) | ![AI Analyst per-token](docs/screenshots/analyst-token.jpg) |
 
-| Risk panel (9 factors + confidence) | On-chain check |
-| --- | --- |
-| ![Risk panel](docs/screenshots/risk-panel.jpg) | ![On-chain check](docs/screenshots/onchain.jpg) |
+| On-chain check — mint/freeze read straight from the mint account |
+| --- |
+| ![On-chain check](docs/screenshots/onchain.jpg) |
 
 Demo video (2:01, v3): https://youtu.be/9SfcSMOzpaY
 
