@@ -506,3 +506,47 @@ ini, di dalam jendela hackathon — fondasi Tailwatch Nov–Des 2026, AI Analyst
 - **Self-jury koordinator: 43,5/50 = 8,7/10 ❌** — Usefulness 8 (verdict prospektif belum ada; collapse tidak terpisah band; pool segar kebanyakan Low/Inconclusive), CoinGecko 9,5 (Analyst live via Worker + AI Analyst evidence-checked; bukan 10 krn pemakaian data masih flagging statis), Execution 9 (live+deploy+tes hijau; CI belum ter-push, verdict cohort tertunda, deviasi tanggal top-up), Solana 8,5 (RPC verify + wallet read-only + holder overlay; Phantom asli belum terverifikasi), Design 8,5 (video publik + screenshot; ruang kosong watchlist, tidak ada cek visual segar hari ini).
 - **Second opinion Groq gpt-oss-120b (tanpa skor lama): 26/50 = 5,2/10 ❌** — Usefulness 4, CoinGecko 6, Execution 5, Solana 6, Design 5. BangunWeb gagal dipanggil (saldo token 0, insufficient_quota) → Groq dipakai. Gate kesan-AI: Groq menilai brief ringkasan koordinator "terasa AI" (buzzword generik) — dicatat sebagai sinyal, dgn catatan yg dinilai ringkasan brief, bukan README verbatim. Fix tertinggi versi Groq: metrik collapse-risk yg benar-benar memisahkan + validasi terpublikasi.
 - **Verdict: TIDAK LOLOS ≥9,0 di kedua juri → tidak ada rekomendasi resubmit dari run ini (submit/resubmit hanya parent).** Tuas berikutnya satu-satunya yg menggerakkan skor: verdict cohort 13 Des (n=150 complete) terpublikasi apa adanya, GO atau NO-GO.
+
+## 12 Des 2026 ~07:15–07:45 WIB — Fix round juri (Design/CoinGecko/Execution/Solana)
+- **CoinGecko — Aged 24–72h LIVE:** tab baru "Aged 24–72h" memakai Worker
+  `/new-pools?page=` dalam. Root cause ketemu: cap page Worker = 100,
+  sehingga request page 2.600 diam-diam di-clamp ke pool <1 jam — rute
+  aged sebenarnya belum pernah bisa aged. Cap dinaikkan ke 10.000 +
+  `include=base_token`, Worker di-redeploy via cf.py (deployment
+  8373b7d9), page 3.000 terverifikasi = pool ~26 jam + included token.
+  App (`fetchAgedSlice`) probe page lalu rescale dari umur aktual
+  (page tidak di-hardcode), 3 page ≈ 60 pool, skor quick sama seperti
+  feed, filter survivor (traded sejam terakhir — volume h24 di umur 24h
+  adalah volume seumur hidup, bukan sinyal hidup), 1-klik watch, detail
+  9-faktor, fallback jujur kalau proxy mati (terbukti muncul saat fetch
+  gagal sekali; retry 1× ditambahkan). Temuan live: 0–2 dari ~52–60 pool
+  24 jam traded sejam terakhir — konsisten backtest (90/92 mati di 36h+).
+- **Design — watchlist tidak kosong lagi:** daftar ≤3 item kini diisi
+  "How alerts actually work here" (jumlah garis alert terpasang + alert
+  terakhir yang fired, dari data asli user) + "Deepest liquidity in the
+  feed right now" (5 pool feed teratas, skor quick, 1-klik ☆ Watch).
+  Screenshot headless lokal + live dicek visual.
+- **Execution — CI tetap terhalang scope:** `gh auth status` scope =
+  gist, read:org, repo (tanpa `workflow`). Percobaan sah terakhir
+  dibuktikan sekali: PUT contents `.github/workflows/ci.yml` via API →
+  404 Not Found; workflows repo hanya `dynamic/pages/pages-build-deployment`.
+  ci.yml tetap untracked lokal. Butuh re-auth gh dgn scope workflow
+  (langkah parent/user) — token lain tidak dipakai.
+- **Solana — Phantom rute baru dicoba, tetap mati:** launch Chromium
+  MANUAL (subprocess + Xvfb, `--load-extension` Phantom 26.44.0 +
+  test-ext, tanpa driver Patchright sama sekali — semua ronde lama lewat
+  Patchright, jadi stealth patch-nya tersangka yang belum tereliminasi).
+  Probe page lapor balik via POST: t0/t2s/t6s semua
+  `solana:false, phantom:false, marker:false` — content script tetap
+  tidak jalan walau ekstensi terdaftar di profil. Jadi bukan Patchright;
+  pipeline content-script Chromium VM ini memang mati. TIDAK diklaim
+  lolos; verifikasi Phantom asli tetap cek HP sekali ketuk di atas.
+  Firefox XPI tidak disentuh.
+- **Commit/deploy:** main `9bc4d98` + `90c23bc` push OK; rebuild
+  `VITE_ANALYST_PROXY=https://tailwatch-cg-proxy.claracare101.workers.dev`
+  bersih (52 modules); `deploy.sh` LIVE VERIFIED, gh-pages `564bdf6`,
+  bundle live `index-BlXAOKGW.js` HTTP 200 + string fitur ada di bundle
+  live; Worker `/health` `{"ok":true,"analyst":true,"llm":true}`;
+  headless LIVE: aged 52 pool 23h58m (2 traded sejam terakhir, page
+  2.784), watchlist how-alerts + 5 saran, 0 console error, 0 failed
+  request. Key CoinGecko tidak pernah masuk repo/chat/log.
