@@ -195,6 +195,33 @@ separation is the score's best validation so far, and the collapse
 non-separation is its sharpest limit. Total pools scored across all
 runs: **478** (60 + 146 + 150 + 122).
 
+**Prospective cohort — pre-registered, verdict not yet in (12 Dec 2026).**
+The retrospective slices above can be accused of picking the age window
+after seeing the data, so on 4 Dec — before any cohort data existed — we
+froze a prospective test: enroll Solana pools at first sight (age < 60
+min, arrival order only, no score filtering), score them with the model
+exactly as shipped, and measure the 24h return (Y1) against a bar written
+down in advance: Spearman(full score, Y1) ≤ −0.15 **and** median
+Y1(Low) − median Y1(Moderate) ≥ +10 pp, at n = 150 complete outcomes.
+Wave 1 enrolled 150 pools (141 Low, 9 Moderate, 0 High/Extreme — fresh
+pools score low, as the design predicted; with fewer than 20 non-Low
+pools the pre-registered edge case applies and the Spearman bar alone
+decides, the median-gap test being underpowered). At the first scheduled
+unblinding (12 Dec 00:00 UTC) the analyzer refused to issue a verdict:
+only **145 of 150 outcomes are complete**. Five pools have no candle at
+or before enrollment, so their baseline price does not exist; the design
+records those as `baseline_missing` with Y1 null — never fabricated as
+−100%, never counted toward n. No band-wise outcome statistic has been
+computed on the 145; peeking at an underpowered sample and then topping
+up would contaminate the test. Per the pre-registered stop rule, a top-up
+wave of exactly the shortfall (5 pools, count only, same arrival-order
+selection) was enrolled on 12 Dec — two days ahead of the design's 14 Dec
+buffer date, disclosed here rather than silently drifted. Their outcomes
+land 13 Dec; the analyzer will issue the GO/NO-GO verdict only at 150
+complete pairs, before the 15 Dec 12:00 UTC analysis freeze, and the
+result will be published here either way. Until then the honest status
+is: retrospective separation −0.28 (above), prospective verdict pending.
+
 ## AI Analyst — the LLM reads the live feed (NEW, 7 Dec 2026, built for SLAY HACKS 2026)
 
 New tab **AI Analyst ✦** + a per-token **"Ask the AI Analyst"** button in the detail panel.

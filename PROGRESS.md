@@ -470,3 +470,32 @@ ini, di dalam jendela hackathon — fondasi Tailwatch Nov–Des 2026, AI Analyst
   forward-proxy.py 18083. Xingchi `/v1/chat/completions` dimatikan provider
   (pakai `/v1/responses` via Codex/OpenCode). Groq helper butuh forwarder
   18081 → fallback juri Groq tidak jalan langsung saat ini; fallback = Runcrate.
+
+## 7 Des 2026 — AI Analyst hardening pasca-juri buta (SLAY HACKS)
+- Juri buta ronde 1 (Xingchi, 6,80): lubang toleransi $0,01 di validator
+  evidence (klaim $0,009 "cocok" dgn harga $0,00000001) + flag lolos dgn
+  1 field evidence. Ronde 2 (7,03): kasus ADC "11k volume" vs volume
+  $1,082 (angka benar, klaim salah label).
+- Perbaikan (commit 113a1bc + b4e4b98): toleransi murni relatif 5%
+  (floor 1e-12); flag butuh ≥2 evidence; badge "cited values match the
+  data sent"; fallback LLM GLM-5.3-Flash; panel detail stabil; cek angka
+  prosa di Worker (angka judul/klaim harus cocok dgn evidence).
+  Unit test /tmp/test-validator.mjs 20/20. Worker deployment f6e9f990.
+- Verifikasi live: /analyst 200, 3 flag, semua angka klaim berlabel
+  benar; headless LIVE PASS (brief 11,8 dtk, 0 error). Juri akhir:
+  self 8,5 / Xingchi blind 7,03 — DI BAWAH bar 9,0; jalur #90
+  (insurance submit + edit sebelum 8 Des 05:00 WIB).
+
+## 12 Des 2026 ~03:20 WIB — Holder overlay + confidence gate (kejar juara 1)
+- Live top-10 concentration (Analyst) kini masuk skor tampil via `src/lib/holderOverlay.ts` (threshold identik faktor beku; risk.ts TIDAK diubah, verbatim cohort aman). Commit 192f229, deploy live terverifikasi bundle mengandung fitur.
+- Confidence gate di RiskPanel: data holders/LP hilang = skor ditampilkan sebagai floor + headroom maksimum. Commit d6035dc, live terverifikasi.
+- Cohort lengkap 150/150; unblinding 12 Des 07:00 WIB, guard cron tailwatch-unblinding-12dec-0705 terpasang (analyze + README + re-jury).
+- Juri paling keras: Groq gpt-oss-120b 25/50 = 5,0 (pola over-harsh dikenal), BangunWeb deepseek-v4.1-flash 33/50 = 6,6. Keduanya: fix tertinggi = hasil cohort terpublikasi. BELUM LOLOS bar 9,0.
+
+## 12 Des 2026 ~07:05 WIB — Unblinding pertama: INSUFFICIENT N, belum ada verdict
+- `cohort_analyze.py` dijalankan lewat gerbang unblinding (12 Des 00:00 UTC): **INSUFFICIENT N — 145 complete outcome, butuh ≥150**. Tidak ada GO/NO-GO, tidak ada statistik per-band yang dihitung dari 145 itu.
+- Koreksi klaim 03:20 WIB "cohort lengkap 150/150": ledger memang 150 enroll + 150 outcome row, tapi 5 outcome `baseline_missing` (y1 null, tidak ada candle ≤ t0) — menurut desain beku mereka tidak pernah dihitung ke n=150. Jadi complete pairs = 145.
+- Band wave-1: 141 Low / 9 Moderate / 0 High / 0 Extreme → non-Low 9 < 20, edge case pre-registered berlaku: tes median-gap underpowered/waived, Spearman ≤ −0,15 sendirian yang memutuskan.
+- Bug instrumen ditemukan + diperbaiki: `cohort_enroll.py` berhenti mutlak di 150, padahal desain §3/§7 menyediakan top-up sebesar shortfall. Sekarang target efektif = 150 + jumlah `baseline_missing`, aktif hanya setelah semua enroll punya outcome (count-only). `test_cohort_fixes.py` ALL PASS, verbatim 65/65.
+- Top-up 5 pool ter-enroll 12 Des ~00:07 UTC (total 155; 2 hari lebih awal dari tanggal buffer §7 14 Des — diungkap di README, bukan digeser diam-diam). Outcome jatuh tempo 13 Des ~00:07 UTC, sweep 2-jam mengoleksi; verdict hanya di n=150 complete, sebelum freeze 15 Des 12:00 UTC.
+- README bagian validasi diperbarui apa adanya (status pending + alasan), commit + push main, rebuild + deploy, verifikasi live — lihat entri juri di bawah.
