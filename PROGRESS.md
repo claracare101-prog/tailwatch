@@ -593,3 +593,39 @@ ini, di dalam jendela hackathon — fondasi Tailwatch Nov–Des 2026, AI Analyst
   — satu-satunya tuas Usefulness; (2) cepat: hapus baris basi README soal
   deploy Worker + kurangi bingkai "honestly" berulang (gate AI); (3) cek
   Phantom HP + re-auth gh scope workflow (langkah parent/user).
+
+## 12 Des 2026 ~07:50 WIB — Fix cepat README pasca-juri + juri ulang buta
+- README (commit `3ce9ff8`, push main OK; tanpa redeploy app — README saja,
+  bundle tidak berubah): baris basi "deploy needs a Cloudflare login"
+  diganti fakta live (Worker ter-deploy
+  tailwatch-cg-proxy.claracare101.workers.dev, `/health` analyst+llm true,
+  tab Aged 24–72h + top-holders live di build produksi). Klaim basi sejenis
+  disapu: "no backend" (2 tempat), "key used only by offline scripts"
+  (kini past-tense historis), "when VITE_ANALYST_PROXY is set" (kini: build
+  live menyetelnya), rute Worker kini termasuk `/analyst`.
+- Bingkai template yang ditandai juri ditulis ulang tanpa mengubah angka/
+  klaim/fakta (cek multiset angka sebelum-sesudah: hanya rujukan bingkai
+  3 Des/n=60/24–72h + URL Worker yang bertambah): "Three honest
+  conclusions" → "What those 60 pools told us"; "What this means, honestly"
+  (2×) → "Reading the trending table" / "At ~24 hours, the picture
+  splits"; "The jury's fairest criticism…" → pembuka spesifik; sisa
+  "honest/honestly" berulang (failure/scope/unknowns/degrades) diganti
+  frasa spesifik. Grep akhir: "honest" 0, "deploy needs" 0.
+- Gate parafrase #151: LOLOS dua juri (produk+pengguna tepat).
+- Gate ketahuan-AI: second opinion vonis **CLEAN** (sebelumnya AI-SMELL);
+  self-jury: lolos, struktur laporan tetap terasa laporan tapi bingkai
+  template kejujuran sudah hilang.
+- **Self-jury singkat paling keras: 44/50 = 8,8/10 ❌** — Usefulness 8
+  (verdict cohort belum ada, collapse tak terpisah band, token segar
+  Inconclusive), CoinGecko 9,5, Execution 9 (kontradiksi README hilang;
+  CI belum ter-push + Phantom belum terverifikasi tetap), Solana 8,5,
+  Design 9 (copy bersih; screenshot masih 3 Des, belum ada shot tab Aged).
+- **Second opinion buta BharatRouter `gpt-oss-120b`** (README verbatim +
+  bukti live, tanpa skor lama; Coarena dicoba dulu → maintenance_mode):
+  **38/50 = 7,6/10 ❌** — Usefulness 7,5, CoinGecko 8, Execution 8,
+  Solana 7, Design 7,5. Tidak ada salah-baca proxy/offline lagi. Fix
+  tertinggi versi dia: wallet mobile terverifikasi + push alert;
+  vonis juara 1 apa adanya: tidak.
+- **Verdict: HOLD — kedua juri di bawah bar 9,0.** Perbaikan README
+  menutup gate AI + kontradiksi deploy, tapi tidak menambah kapabilitas;
+  tuas skor tetap verdict cohort 13 Des terpublikasi apa adanya.
