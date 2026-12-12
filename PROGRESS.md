@@ -550,3 +550,46 @@ ini, di dalam jendela hackathon — fondasi Tailwatch Nov–Des 2026, AI Analyst
   headless LIVE: aged 52 pool 23h58m (2 traded sejam terakhir, page
   2.784), watchlist how-alerts + 5 saran, 0 console error, 0 failed
   request. Key CoinGecko tidak pernah masuk repo/chat/log.
+
+### JURI ULANG SESUDAH FIX ROUND — 12 Des ~07:30 WIB — HOLD (kedua juri < 9,0)
+- Metode diperbaiki dari ronde lalu: second opinion menerima README.md
+  VERBATIM lengkap + bukti live terverifikasi + copy UI verbatim, tanpa skor
+  lama, tanpa ringkasan buzzword. Verifikasi sendiri sesi ini: live HTTP 200
+  bundle `index-BlXAOKGW.js`; Worker `/health` ok/analyst/llm true;
+  `/new-pools?page=3000` = pool dibuat 2026-12-10T22:35Z (~26 jam).
+- Gate parafrase maksud (#151): LOLOS dua juri — second opinion: "Solana
+  new-pool scanner with a transparent risk-scoring system and AI-powered
+  analysis, built for traders trying to avoid rug pulls on freshly minted
+  tokens." Produk+pengguna tepat, tidak di-cap.
+- Gate ketahuan-AI: second opinion vonis **AI-SMELL** atas README verbatim —
+  pola "Three honest conclusions", "What this means, honestly" berulang,
+  narasi "The jury's fairest criticism…". Copy UI dinilai lebih bersih.
+  Self-jury setuju sebagian: frasa kejujuran berulang itu pola template;
+  isinya spesifik (angka, kegagalan, koreksi label), tapi bingkainya generik.
+- **Self-jury koordinator paling keras: 44/50 = 8,8/10 ❌** (yardstick
+  R9 9,3 → 12 Des pagi 8,7; naik tipis dari fix hari ini, bukan lompatan):
+  Usefulness 8 (verdict cohort prospektif belum ada, collapse tidak
+  terpisah band 21,1% vs 17,2%, token segar kebanyakan Inconclusive),
+  CoinGecko 9,5 (aged 24–72h + top-holders + AI Analyst live via Worker;
+  bukan 10 — pemakaian data masih flagging, bukan insight turunan),
+  Execution 9 (live+deploy+headless 0 error; CI belum ter-push scope token,
+  README masih memuat baris basi "deploy needs a Cloudflare login" yang
+  bertentangan dgn Worker live), Solana 8,5 (RPC verify + wallet read-only;
+  Phantom asli tetap belum terverifikasi, cek HP tersisa), Design 9
+  (watchlist terisi panel alert + 5 pool terdalam, video+screenshot;
+  bingkai copy README generik).
+- **Second opinion Vaaya `deepseek/deepseek-v4-flash:free` (buta, artefak
+  verbatim): 23/50 = 4,6/10 ❌** — Usefulness 4, CoinGecko 6, Execution 3,
+  Solana 5, Design 5. Inti serangan: skor tidak memisahkan collapse,
+  Inconclusive di momen paling dibutuhkan, validasi prospektif belum
+  selesai. Catatan salah-baca (dicatat, skor tidak diubah): menyebut proxy
+  "may or may not be deployed" + Analyst "only in offline scripts" —
+  bertentangan bukti live, tapi dipicu baris basi README sendiri; wallet
+  disebut "broken" padahal belum terverifikasi; CI disebut non-functional
+  padahal Pages hijau. Fix tertinggi versi second opinion = selesaikan +
+  publikasikan verdict cohort.
+- **Verdict: HOLD — kedua juri di bawah bar 9,0.** Fix tertinggi tersisa:
+  (1) verdict cohort 13 Des (150 complete) terpublikasi apa adanya GO/NO-GO
+  — satu-satunya tuas Usefulness; (2) cepat: hapus baris basi README soal
+  deploy Worker + kurangi bingkai "honestly" berulang (gate AI); (3) cek
+  Phantom HP + re-auth gh scope workflow (langkah parent/user).
