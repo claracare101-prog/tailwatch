@@ -232,13 +232,13 @@ verdict pending.
 
 New tab **AI Analyst ✦** + a per-token **"Ask the AI Analyst"** button in the detail panel.
 
-- **What it does.** A real language model (`openai/gpt-oss-120b`, Runcrate free tier, $0)
-  reads the live data the app already holds — the 30 newest pools (price, liquidity,
+- **What it does.** A real language model (free tier, $0 — DeepSeek V4 Flash first, with
+  fallbacks below) reads the live data the app already holds — the 30 newest pools (price, liquidity,
   volume, price moves, quick risk) for the cohort brief, or one token's full 9-factor
   score for the per-token brief — and writes a research brief plus anomaly flags.
 - **How it runs.** The browser sends a compact snapshot to the Tailwatch proxy Worker
   (`POST /analyst`, `tailwatch/worker/worker.ts`); the Worker calls the LLM server-side
-  with the Runcrate key held as a Worker secret. **No LLM key ever reaches the browser.**
+  with each provider's key held as a Worker secret. **No LLM key ever reaches the browser.**
 - **Verifiable, not a black box.** The model must answer in strict JSON and every flag
   must cite evidence (exact values copied from the input snapshot, from a fixed key list).
   The Worker drops any flag whose evidence does not match the snapshot (numbers are
@@ -254,11 +254,17 @@ New tab **AI Analyst ✦** + a per-token **"Ask the AI Analyst"** button in the 
   prose is not mechanically checked, and the copy says so. A flag is a reason to look
   closer, not a verdict; a token with no flag is not safe. The brief always ends with
   what it does NOT prove.
-- **Failure is shown, not papered over.** If the LLM call fails or times out, the UI says so — no brief is
-  ever faked in its place. If the primary model is rate-limited, the Worker tries a
-  second free-tier model once before giving up. If the proxy URL was not set at build
-  time, the tab says the Analyst is not configured instead of pretending to work.
-  The live build sets it, pointing at the deployed Worker above.
+- **Failure is shown, not papered over.** If every LLM call fails, the UI says so — no brief is
+  ever faked in its place, and the error names each model that failed. The Worker walks a
+  chain of five models on three independent free-tier providers (Vaaya DeepSeek V4 Flash →
+  Vaaya gpt-oss-120b → EdgeOne DeepSeek V4.1 Flash → Runcrate gpt-oss-120b → Runcrate
+  GLM-5.3-Flash), retrying each model once on a transient failure, inside a 60-second
+  deadline; the brief names the model that actually wrote it. That chain exists because
+  the previous two-model, single-provider setup died on 12 Dec 2026 when that provider
+  switched its free tier off (18/18 attempts returned 503 while `/health` still reported
+  the LLM configured) — one provider going dark no longer kills the feature. If the proxy
+  URL was not set at build time, the tab says the Analyst is not configured instead of
+  pretending to work. The live build sets it, pointing at the deployed Worker above.
 
 ## Screenshots
 

@@ -1,6 +1,6 @@
 // Tailwatch CoinGecko proxy + AI Analyst — Cloudflare Worker (free tier, $0).
-// Holds TWO keys as Worker secrets (env.CG_API_KEY, env.LLM_API_KEY) and
-// exposes only narrow read-only routes. Neither key ever reaches the
+// Holds its keys as Worker secrets (env.CG_API_KEY + one per LLM provider)
+// and exposes only narrow read-only routes. No key ever reaches the
 // browser, is ever logged, or ever appears in any response. See wrangler.toml.
 //
 // /health       GET  -> { ok, analyst, llm }
@@ -8,8 +8,8 @@
 // /new-pools    GET  -> CoinGecko Pro new_pools pages past 10
 // /analyst      POST -> LLM research brief + anomaly flags for a cohort of
 //                       live pools. Body: { tokens: TokenSnapshot[] }.
-//                       The LLM (Runcrate free tier, openai/gpt-oss-120b)
-//                       reads ONLY the numbers in the request. Every flag it
+//                       An LLM from the provider chain below reads ONLY
+//                       the numbers in the request. Every flag it
 //                       returns must cite evidence drawn from those numbers;
 //                       the Worker drops any flag whose evidence does not
 //                       match the input snapshot, so an unverifiable claim
@@ -17,12 +17,32 @@
 //                       evidence a second time against the snapshot it sent.
 
 const PRO = 'https://pro-api.coingecko.com/api/v3/onchain'
-const LLM_BASE = 'https://api.runcrate.ai/v1/chat/completions'
-const LLM_MODEL = 'openai/gpt-oss-120b'
-// Fallback if the primary model is rate-limited / overloaded (429/529):
-// same free tier, same provider, no extra key. A 429 on the primary no
-// longer kills the feature outright — the fallback gets one attempt.
-const LLM_FALLBACK_MODEL = 'zai-org/GLM-5.3-Flash'
+// LLM provider chain, tried in order. Every entry was probed live with a
+// real JSON brief request before being wired in (12 Dec 2026):
+//   Vaaya deepseek-v4-flash:free   200 in 4.5s, valid JSON + flags
+//   Vaaya gpt-oss-120b:free        200 in 16.6s, valid JSON
+//   EdgeOne @makers/deepseek-v4.1-flash  200 in 8.4s, valid JSON
+//   Runcrate gpt-oss-120b / GLM-5.3-Flash: 503 "Free requests are off"
+//     on 12 Dec (18/18 live Analyst attempts failed that way) — kept last
+//     in case the free tier reopens; the chain no longer depends on it.
+// The old chain was two Runcrate models, so one provider switching its
+// free tier off killed the feature while /health still said llm:true.
+// Providers are independent free tiers ($0, no card); a dead provider is
+// skipped, never papered over. Keys are Worker secrets, one per provider;
+// an entry whose secret is absent is skipped.
+interface LlmProvider {
+  name: string
+  url: string
+  model: string
+  keyOf: (env: Env) => string | undefined
+}
+const LLM_CHAIN: LlmProvider[] = [
+  { name: 'Vaaya', url: 'https://vaaya.ai/api/llm/v1/chat/completions', model: 'deepseek/deepseek-v4-flash:free', keyOf: (e) => e.VAAYA_API_KEY },
+  { name: 'Vaaya', url: 'https://vaaya.ai/api/llm/v1/chat/completions', model: 'openai/gpt-oss-120b:free', keyOf: (e) => e.VAAYA_API_KEY },
+  { name: 'EdgeOne', url: 'https://ai-gateway.edgeone.link/v1/chat/completions', model: '@makers/deepseek-v4.1-flash', keyOf: (e) => e.EDGEONE_API_KEY },
+  { name: 'Runcrate', url: 'https://api.runcrate.ai/v1/chat/completions', model: 'openai/gpt-oss-120b', keyOf: (e) => e.LLM_API_KEY },
+  { name: 'Runcrate', url: 'https://api.runcrate.ai/v1/chat/completions', model: 'zai-org/GLM-5.3-Flash', keyOf: (e) => e.LLM_API_KEY },
+]
 const ALLOWED_ORIGINS = [
   'https://claracare101-prog.github.io',
   'http://localhost:5173',
@@ -31,11 +51,17 @@ const ALLOWED_ORIGINS = [
 const CACHE_TTL_S = 300
 const MAX_TOKENS = 40
 const MAX_BODY_BYTES = 65536
-const LLM_TIMEOUT_MS = 25000
+const LLM_TIMEOUT_MS = 20000
+// Hard ceiling for the whole chain so a string of hanging providers
+// cannot outlive the client's patience; attempts that would start past
+// the deadline are skipped and named in the error instead.
+const LLM_CHAIN_DEADLINE_MS = 60000
 
 interface Env {
   CG_API_KEY?: string
   LLM_API_KEY?: string
+  VAAYA_API_KEY?: string
+  EDGEONE_API_KEY?: string
 }
 
 function corsHeaders(req: Request): Record<string, string> {
@@ -288,7 +314,8 @@ function validateAnalystOutput(raw: unknown, snapshots: Map<string, TokenSnapsho
 }
 
 async function handleAnalyst(req: Request, env: Env): Promise<Response> {
-  if (!env.LLM_API_KEY) {
+  const providers = LLM_CHAIN.filter((pr) => pr.keyOf(env))
+  if (providers.length === 0) {
     return json(req, 503, { error: 'ai analyst not configured' })
   }
   const len = Number(req.headers.get('content-length') ?? '0')
@@ -320,43 +347,60 @@ async function handleAnalyst(req: Request, env: Env): Promise<Response> {
     return json(req, 200, cached.data)
   }
 
-  // One LLM call per model, primary then fallback; on a bad/empty reply,
-  // one repair attempt with the same data on the same model. A 429 on the
-  // primary moves to the fallback instead of failing outright.
-  let lastErr = ''
-  for (const model of [LLM_MODEL, LLM_FALLBACK_MODEL]) {
+  // Walk the provider chain in order. Each model gets at most two
+  // attempts: a transient failure (429/5xx/network/timeout) is retried
+  // once after a short pause, a bad/empty/non-JSON reply gets one repair
+  // attempt with the shape restated. A config-style 4xx (401/404 — the
+  // model or key is wrong, retrying cannot help) moves straight on.
+  // The whole walk is bounded by LLM_CHAIN_DEADLINE_MS; every provider
+  // that failed is named in the final error so a dead chain is visible
+  // as a dead chain, not as one model's status code.
+  const failures: string[] = []
+  const deadline = Date.now() + LLM_CHAIN_DEADLINE_MS
+  for (const provider of providers) {
+    const label = `${provider.model} (${provider.name})`
+    let lastErr = ''
     for (let attempt = 0; attempt < 2; attempt++) {
+      const remaining = deadline - Date.now()
+      if (remaining < 3000) {
+        lastErr = 'skipped, chain deadline reached'
+        break
+      }
       const userContent =
-        attempt === 0
+        attempt === 0 || lastErr.startsWith('llm ')
           ? `Cohort: ${snapshots.size} newest Solana pools (live data, ${new Date().toISOString()}).\n${payloadText}`
           : `Your previous reply was not valid JSON in the required shape. Reply again with JSON ONLY in exactly this shape: {"brief": "...", "flags": [{"tokenAddress": "...", "symbol": "...", "severity": "high|medium|low", "title": "...", "claim": "...", "evidence": {...}}], "caveats": "..."}. Same cohort:\n${payloadText}`
       let res: Response
       try {
-        res = await fetch(LLM_BASE, {
+        res = await fetch(provider.url, {
           method: 'POST',
           headers: {
             'Content-Type': 'application/json',
-            Authorization: `Bearer ${env.LLM_API_KEY}`,
+            Authorization: `Bearer ${provider.keyOf(env)}`,
           },
           body: JSON.stringify({
-            model,
+            model: provider.model,
             temperature: 0.2,
-            max_tokens: 4000,
+            max_tokens: 3000,
             messages: [
               { role: 'system', content: ANALYST_SYSTEM },
               { role: 'user', content: userContent },
             ],
           }),
-          signal: AbortSignal.timeout(LLM_TIMEOUT_MS),
+          signal: AbortSignal.timeout(Math.min(LLM_TIMEOUT_MS, remaining)),
         })
       } catch (e) {
-        lastErr = e instanceof Error ? e.message : 'llm request failed'
+        lastErr = e instanceof Error && e.name === 'TimeoutError' ? 'llm timeout' : 'llm request failed'
+        if (attempt === 0) await new Promise((r) => setTimeout(r, 800))
         continue
       }
       if (!res.ok) {
-        lastErr = `llm ${model} ${res.status}`
-        if (res.status === 429 || res.status >= 500) break // try the fallback model
-        await new Promise((r) => setTimeout(r, 2000))
+        lastErr = `llm ${res.status}`
+        // Drain the body so the connection can be reused; never surface it
+        // (upstream errors can echo request details).
+        await res.text().catch(() => '')
+        if (res.status !== 429 && res.status < 500) break // config error: next provider
+        if (attempt === 0) await new Promise((r) => setTimeout(r, 800))
         continue
       }
       let data: unknown
@@ -380,7 +424,7 @@ async function handleAnalyst(req: Request, env: Env): Promise<Response> {
         lastErr = 'analyst output not json'
         continue
       }
-      const validated = validateAnalystOutput(parsed, snapshots, model)
+      const validated = validateAnalystOutput(parsed, snapshots, label)
       if (!validated) {
         lastErr = 'analyst output failed validation'
         continue
@@ -388,8 +432,9 @@ async function handleAnalyst(req: Request, env: Env): Promise<Response> {
       analystCache.set(key, { at: Date.now(), data: validated })
       return json(req, 200, validated)
     }
+    failures.push(`${label}: ${lastErr || 'failed'}`)
   }
-  return json(req, 502, { error: `ai analyst unavailable: ${lastErr}` })
+  return json(req, 502, { error: `ai analyst unavailable — every model in the chain failed (${failures.join('; ')})` })
 }
 
 export default {
@@ -406,10 +451,12 @@ export default {
       return json(req, 405, { error: 'method not allowed' })
     }
     if (url.pathname === '/health') {
+      const llmProviders = LLM_CHAIN.filter((pr) => pr.keyOf(env)).length
       return json(req, 200, {
         ok: true,
         analyst: Boolean(env.CG_API_KEY),
-        llm: Boolean(env.LLM_API_KEY),
+        llm: llmProviders > 0,
+        llmProviders,
       })
     }
     if (!env.CG_API_KEY) {

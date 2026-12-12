@@ -105,7 +105,7 @@ export function AnalystResultView({
         {result.caveats}
       </p>
       <p className="text-[11px] text-dim">
-        Written by {result.model} (Runcrate free tier) from the live numbers above — the model
+        Written by {result.model} (free tier) from the live numbers above — the model
         key stays server-side in the Tailwatch proxy and never reaches your browser. The check
         verifies the cited VALUES against the data the model was given — it does not verify
         the model's reasoning in the brief text. A flag is a reason to look closer, not a

@@ -117,7 +117,7 @@ export function AiAnalyst({
               className="rounded-lg bg-lime px-4 py-2 text-sm font-bold text-ink hover:opacity-90 disabled:cursor-not-allowed disabled:opacity-50"
             >
               {status === 'loading'
-                ? 'Reading the live feed… (the model takes ~10s)'
+                ? 'Reading the live feed… (the model usually takes ~10s)'
                 : result
                   ? 'Regenerate brief from the latest feed'
                   : '✦ Generate AI brief — reads the 30 newest pools'}
@@ -153,8 +153,10 @@ export function AiAnalyst({
           <li>
             The browser sends a compact snapshot (address, symbol, age, price, liquidity,
             volume, price changes, quick risk) of the 30 newest pools to the Tailwatch proxy
-            Worker. The Worker calls a language model (openai/gpt-oss-120b, Runcrate free tier)
-            with that snapshot and nothing else.
+            Worker. The Worker calls a language model from a free-tier provider chain
+            (DeepSeek V4 Flash first, then gpt-oss-120b and two further fallbacks on
+            independent providers) with that snapshot and nothing else. If a provider is
+            down, the next one is tried; the brief names the model that actually wrote it.
           </li>
           <li>
             The model must answer in strict JSON: a brief, up to 8 flags, and a caveats line.
@@ -174,7 +176,7 @@ export function AiAnalyst({
             you open the token and judge the full 9-factor score yourself.
           </li>
         </ul>
-        <p className="mt-3 text-[11px] text-dim">Data by CoinGecko API · Model: openai/gpt-oss-120b via Runcrate free tier</p>
+        <p className="mt-3 text-[11px] text-dim">Data by CoinGecko API · Models: free-tier provider chain via the Tailwatch Worker</p>
       </section>
     </div>
   )

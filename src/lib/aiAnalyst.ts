@@ -120,7 +120,9 @@ export function cohortSnapshots(
 export async function requestAnalystBrief(snapshots: TokenSnapshot[]): Promise<AnalystResult> {
   if (!analystEnabled()) throw new Error('AI Analyst is not configured in this build.')
   const ctrl = new AbortController()
-  const timer = setTimeout(() => ctrl.abort(), 45_000)
+  // The Worker walks a provider chain with a 60s deadline when the
+  // primary model is down, so the client must outwait that walk.
+  const timer = setTimeout(() => ctrl.abort(), 75_000)
   try {
     const res = await fetch(`${PROXY}/analyst`, {
       method: 'POST',
