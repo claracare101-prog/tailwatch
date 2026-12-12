@@ -10,14 +10,15 @@ factor-by-factor risk score** — mint/freeze authority, honeypot flag, LP lock,
 top-holder concentration, dev holding, liquidity, age, CoinGecko trust score.
 Watchlist + in-tab price/volume alerts. Wallet connect is optional and
 read-only: it scopes the watchlist to the connected wallet, never asks for a
-signature, never sends a transaction. No signup, no backend, no funds move
+signature, never sends a transaction. No signup, and no funds move
 through this app.
 
 ## Does the score work? — mini backtest (3 Dec 2026)
 
-The jury's fairest criticism was that the score's accuracy was unproven.
-So we ran the smallest honest test we could, and we publish the result
-including the parts that did NOT validate the score. Method, script and
+When we shipped the score, nobody — us included — knew whether it
+measured anything. So on 3 Dec we scored two slices of pools the same
+day they were pulled and wrote down what came back, including the parts
+that did NOT validate the score. Method, script and
 raw data: [`docs/backtest/`](docs/backtest/) (`backtest.py` +
 `results.json`, n = 60).
 
@@ -41,7 +42,7 @@ raw data: [`docs/backtest/`](docs/backtest/) (`backtest.py` +
 | New (2–11 min old) | 40 | static 0–15 (all Low); full 11–33 (38 Low, 2 Moderate) | 0/40 have a fate yet (1–2 candles) |
 | Trending (8h–684d) | 20 | static 0–20 (all Low); full 0–15 (all Low) | h24 median +7.3% (range −85% to +1,192%); 0/20 collapsed ≤ −90% |
 
-**Three honest conclusions.**
+**What those 60 pools told us.**
 1. **The classic rug factors are absent at birth in today's long tail:
    0 of 60 pools had an active mint authority, an active freeze
    authority, or a honeypot flag.** Pump.fun standardises revoked
@@ -88,7 +89,7 @@ in 7/146, honeypot in 0/146. The 5 High scorers are old, established
 tokens (SPCXx, JLP, EURC, HONEY, GEOD — 72–1,078 days old, mint and
 freeze active *by design*).
 
-**What this means, honestly.** The score does **not** predict 24h
+**Reading the trending table.** The score does **not** predict 24h
 returns — and it is not designed to: h24 is dominated by market
 direction, while the score screens for rug *mechanics* (can the dev
 mint, freeze, honeypot, dump). The right fate for it is a catastrophic
@@ -118,22 +119,26 @@ The hackathon Analyst API key arrived by email the same evening (3 Dec
 21:31 WIB; Pro API, access until 31 Dec 2026) and unlocked what the
 free plan blocks: `new_pools` pages past 10 (verified 200 on page 11,
 which returns 401 keyless) and the `top_holders` endpoint (401 keyless,
-200 with the key). The key is used **only** from an environment
+200 with the key). At that point the key was used **only** from an environment
 variable by the offline validation scripts — it is not in the repo, not
-in the front-end code, and the app stays keyless (CoinGecko's own
+in the front-end code, and the app itself stayed keyless (CoinGecko's own
 warning: a leaked key takes the entry out of the running). Script +
 raw data: `docs/backtest/backtest_aged.py` + `results-aged.json`.
 
-**Update — Analyst plan is now live in the app via a keyless proxy (4 Dec).**
-The same key now also serves the app through a Cloudflare Worker (free
-tier, $0): `tailwatch/worker/` holds the key as a Worker secret and
-exposes only `/top-holders` and `/new-pools` (pages past 10) as read-only
-routes. The detail panel shows live top-10 holders when the proxy is
-configured (build with `VITE_ANALYST_PROXY=<worker URL>`); without it
-the app falls back to the keyless distribution row, unchanged. The key
-never reaches the browser. Worker logic verified locally against the
-real Pro API (health, top-holders, page-2600 new_pools all 200);
-deploy needs a Cloudflare login — see `tailwatch/worker/wrangler.toml`.
+**Update — Analyst plan is live in the app via a keyless proxy (4 Dec).**
+The same key also serves the app through a Cloudflare Worker (free
+tier, $0), deployed at
+https://tailwatch-cg-proxy.claracare101.workers.dev — its `/health`
+route reports `analyst: true` and `llm: true`. `tailwatch/worker/`
+holds the key as a Worker secret and exposes `/top-holders`,
+`/new-pools` (pages past 10) and `/analyst` (see "AI Analyst" below)
+as read-only routes. The live build is made with
+`VITE_ANALYST_PROXY` pointing at that Worker, so the detail panel
+shows live top-10 holders and the Aged 24–72h tab pages through it;
+a build made without the variable falls back to the keyless
+distribution row, unchanged. The key never reaches the browser.
+(Before deploy, the Worker logic was verified against the real Pro
+API — health, top-holders, page-2600 new_pools all 200.)
 
 Method: binary-search `new_pools` pages for the 24h boundary (creation
 runs ~30 pools/min, so 24h back is ~page 2,600), then score 150
@@ -180,7 +185,7 @@ field is null (one token: free null, endpoint 100.0). Top-10
 concentration at this age is extreme: 87 of the 104 populated tokens
 sit at ~100%.
 
-**What this means, honestly.** Two things, in opposite directions.
+**At ~24 hours, the picture splits.** Two things, in opposite directions.
 (1) The full score **does** separate 24h returns at this age — Low
 pools held roughly flat (median −0.2%) while Moderate pools fell a
 median −18.1%, Spearman −0.28 — the first non-noise separation in any
@@ -219,8 +224,9 @@ selection) was enrolled on 12 Dec — two days ahead of the design's 14 Dec
 buffer date, disclosed here rather than silently drifted. Their outcomes
 land 13 Dec; the analyzer will issue the GO/NO-GO verdict only at 150
 complete pairs, before the 15 Dec 12:00 UTC analysis freeze, and the
-result will be published here either way. Until then the honest status
-is: retrospective separation −0.28 (above), prospective verdict pending.
+result will be published here either way. Until then the status is
+exactly this: retrospective separation −0.28 (above), prospective
+verdict pending.
 
 ## AI Analyst — the LLM reads the live feed (NEW, 7 Dec 2026, built for SLAY HACKS 2026)
 
@@ -248,10 +254,11 @@ New tab **AI Analyst ✦** + a per-token **"Ask the AI Analyst"** button in the 
   prose is not mechanically checked, and the copy says so. A flag is a reason to look
   closer, not a verdict; a token with no flag is not safe. The brief always ends with
   what it does NOT prove.
-- **Honest failure.** If the LLM call fails or times out, the UI says so — no brief is
+- **Failure is shown, not papered over.** If the LLM call fails or times out, the UI says so — no brief is
   ever faked in its place. If the primary model is rate-limited, the Worker tries a
   second free-tier model once before giving up. If the proxy URL was not set at build
   time, the tab says the Analyst is not configured instead of pretending to work.
+  The live build sets it, pointing at the deployed Worker above.
 
 ## Screenshots
 
@@ -287,7 +294,7 @@ on-chain data, and it reads that data two independent ways:
    parses the SPL mint layout (mint authority = COption u32 at offset 0,
    freeze authority = COption u32 at offset 46; same first 82 bytes for
    SPL Token and Token-2022) to show a **"Verified on-chain ✓"** badge
-   when the chain agrees with the indexer, both values honestly when they
+   when the chain agrees with the indexer, both values side by side when they
    disagree, and "RPC unavailable — GeckoTerminal data only" when no RPC
    can be reached. Read-only: no wallet, no signing, no funds, no program
    of ours on-chain — the check is the product's second, independent
@@ -296,7 +303,7 @@ on-chain data, and it reads that data two independent ways:
    scopes the watchlist/alerts to that wallet, in this browser. No signing,
    no transaction, no funds.
 
-What Solana is NOT used for (honest scope): there is no transaction and no
+What Solana is NOT used for: there is no transaction and no
 on-chain program — Tailwatch is a read-only scanner, not a trading terminal.
 
 ## Why this, not another price dashboard
@@ -350,7 +357,7 @@ Weights, in the open — also printed in the app under "How the score works":
 
 Bands: 0–24 Low · 25–49 Moderate · 50–74 High · 75–100 Extreme.
 
-**Unknowns are honest:** LP lock is null on some DEXes (Meteora) and
+**Unknowns stay unknown:** LP lock is null on some DEXes (Meteora) and
 seconds-old pools; holder distribution is null for minutes-old tokens. Those
 display as "unknown" and score **0 points** — never faked, never silently
 counted as bad. The feed's "Quick" badge uses pool data only (LP lock,
@@ -377,8 +384,8 @@ liquidity, age, max 33); the detail panel shows the full 9-factor score.
 - **Watchlist** — localStorage only; add/remove from the detail panel.
 - **Alerts** — price-above / price-below / 24h-volume thresholds per watched
   token, checked every 30s by one batched call. In-tab banners + alert
-  history + optional browser notifications. **Honest scope: no push, no
-  server — alerts fire only while this tab is open**, and the UI says so.
+  history + optional browser notifications. **No push server sits
+  behind them — alerts fire only while this tab is open**, and the UI says so.
 - **How the score works** — weights, unknown-policy, data sources and
   limitations, in the product itself.
 
@@ -394,7 +401,8 @@ npm run preview  # serve the production build locally
 ## Stack
 
 Vite + React 18 + TypeScript + Tailwind 3 + lightweight-charts v5. Static
-build, no backend, no signup. Wallet connect is optional, read-only, and
+front-end build; the only server piece is the proxy Worker above.
+No signup. Wallet connect is optional, read-only, and
 uses the injected provider directly (window.solana) — no wallet-adapter
 dependency, no signing, no transactions.
 
@@ -436,7 +444,7 @@ dependency, no signing, no transactions.
 - Note: the sandbox's shared egress IP is rate-limited by GeckoTerminal
   at times (429 → CORS error in the browser console, feed page 2 / token
   info fail while page 1 still renders). This is a VM-egress artifact,
-  not an app bug: the app degrades honestly (pool-data-only score,
+  not an app bug: the app falls back in the open (pool-data-only score,
   "Risk factors unavailable", unknown fields) and real users on their own
   IPs are unaffected. The on-chain RPC fallback (mainnet-beta →
   publicnode) exists for the same reason.
@@ -451,10 +459,11 @@ dependency, no signing, no transactions.
 - LP-lock is null on Meteora pools — shown as unknown.
 - Top-holders endpoint (`/tokens/{addr}/top_holders`) is Analyst-gated
   (401 keyless, 200 with the key — verified 3 Dec in the aged backtest).
-  The app reads it live through the Cloudflare Worker proxy
-  (`tailwatch/worker/`, key server-side) when `VITE_ANALYST_PROXY` is set
-  at build time; otherwise the keyless distribution row is the fallback.
-- Alerts are in-tab only (no push without a backend); watchlist lives in one
+  The live app reads it through the deployed Cloudflare Worker proxy
+  (`tailwatch/worker/`, key server-side; the live build sets
+  `VITE_ANALYST_PROXY` to it). A build without that variable falls back
+  to the keyless distribution row.
+- Alerts are in-tab only (no push without a push server); watchlist lives in one
   browser's localStorage.
 - Chart candles for a seconds-old token may be a single flat line — that is
   the real data, not a bug. Wild high ticks (>100× the median close) are
