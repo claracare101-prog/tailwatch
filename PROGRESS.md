@@ -690,3 +690,54 @@ ini, di dalam jendela hackathon — fondasi Tailwatch Nov–Des 2026, AI Analyst
   (console noise = 429 CORS GeckoTerminal dari egress bersama, pola lama
   tercatat di README). Screenshot chart segar masuk tabel README
   (`docs/screenshots/chart.jpg`).
+
+## 12 Des 2026 ~09:35 WIB — Juri final sesudah semua fix live (bar kedua juri ≥9,0)
+- **Verifikasi sendiri hari ini:** live 200 bundle `index-Cz6-TXfA.js`;
+  Worker `/health` `{ok, analyst:true, llm:true, llmProviders:5}`;
+  POST `/analyst` snapshot 10 token → 200 ~7 dtk, model
+  `deepseek/deepseek-v4-flash:free (Vaaya)`, 4 flag, **15/15 evidence
+  MATCH** dicek independen; `/new-pools?page=3000` 200, 20 pool ~24 jam
+  (jalur Aged live); screenshot 12 Des semua tab (aged terisi 60 pool,
+  watchlist 3 pool + panel alert, chart $3,68e-7 sumbu eksponensial
+  2,00e-6…9,66e-8 benar). Terhalang terbukti tetap: CI scope token
+  (ci.yml untracked, PUT API 404), Phantom asli cek HP. Cohort 145/150,
+  verdict 13 Des.
+- **Gate parafrase #151:** LOLOS kedua juri (produk+pengguna+keputusan
+  "should I touch this" tepat).
+- **Gate ketahuan-AI:** self LOLOS (angka spesifik, suara laporan
+  lapangan; satu baris basi tersisa: bullet Features masih menyebut
+  model `openai/gpt-oss-120b` padahal chain kini DeepSeek-first —
+  kontradiksi kecil yang bisa ditangkap juri). Second opinion vonis
+  **AI-SMELL** tapi alasannya cacat: produk memakai LLM ≠ copy
+  ketahuan AI; dicatat apa adanya, skor tidak diubah.
+- **Self-jury paling keras: 44/50 = 8,8/10 ❌** — Usefulness 8 (collapse
+  tak terpisah band: 21,1% Low tetap kolaps; token segar Inconclusive di
+  momen keputusan; verdict cohort belum ada), CoinGecko 9,5 (Analyst
+  live via Worker + evidence-checked Analyst; bukan 10: data masih
+  flagging, bukan insight turunan), Execution 9 (chain 5 model/3 provider
+  + fix sumbu chart terverifikasi live hari ini; CI belum ter-push +
+  Phantom belum terverifikasi), Solana 8,5 (RPC verify + wallet read-only;
+  tanpa program on-chain, Phantom asli belum terbukti), Design 9
+  (screenshot segar semua tab; candle tunggal chart tampil blok besar,
+  baris model basi di Features). Fix hari ini mengembalikan fitur rusak
+  ke keadaan yang diklaim — tidak menambah kapabilitas, jadi skor tidak
+  naik dari juri sebelumnya.
+- **Second opinion buta Vaaya `openai/gpt-oss-120b:free`** (README
+  verbatim + bukti live hari ini, tanpa skor lama): **28/50 = 5,6/10 ❌**
+  — Usefulness 5, CoinGecko 7, Execution 6, Solana 4, Design 6. Serangan
+  inti: skor tak memprediksi collapse, Inconclusive saat paling
+  dibutuhkan, Solana dianggap tipis (read-only, tanpa program), alert
+  in-tab saja. Salah-baca dicatat: menyebut verdict cohort "setelah
+  deadline" padahal 13 Des < deadline 16 Des 06:59 WIB. Vonis juara 1
+  apa adanya: tidak.
+- **Verdict: HOLD — kedua juri di bawah bar 9,0.** Tuas tersisa persisnya:
+  (1) **13 Des: publikasikan verdict cohort apa adanya** (GO/NO-GO di 150
+  complete, sebelum freeze 15 Des 12:00 UTC) — satu-satunya tuas
+  Usefulness; GO bisa mengangkat self Usefulness 8→9. (2) Cepat: betulkan
+  baris model basi di bullet Features README. (3) Langkah parent/user:
+  cek Phantom HP (Solana 8,5→9) + re-auth gh scope `workflow` lalu push
+  CI (Execution 9→9,5). Kombinasi (1)GO+(2)+(3) = self ~46/50 = 9,2;
+  second opinion eksternal sejauh ini jauh di bawah bar (5,6) karena
+  menuntut program on-chain/push alert — itu tidak realistis dibangun
+  aman sebelum 16 Des dan tidak akan sendirian mengangkatnya ke 9,0.
+  Juri ulang sesudah verdict 13 Des + fix (2)/(3).
