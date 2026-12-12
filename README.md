@@ -378,8 +378,9 @@ liquidity, age, max 33); the detail panel shows the full 9-factor score.
 
 ## Features
 
-- **AI Analyst** — a real LLM (openai/gpt-oss-120b via the Tailwatch proxy Worker, key
-  server-side) reads the live feed and writes a verifiable research brief + anomaly
+- **AI Analyst** — a real LLM (DeepSeek V4 Flash first, four fallbacks behind it,
+  via the Tailwatch proxy Worker, keys server-side) reads the live feed and writes
+  a verifiable research brief + anomaly
   flags; per-token briefs in the detail panel. See "AI Analyst" above.
 - **Aged 24–72h** — pools a day to three days old, paged in through the
   Analyst proxy (the keyless feed only reaches the newest minutes). Shows
